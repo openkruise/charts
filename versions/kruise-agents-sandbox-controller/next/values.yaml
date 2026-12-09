@@ -179,6 +179,8 @@ tls:
 
 # BEGIN GENERATED AGENTIO TRAFFIC PROXY VALUES - DO NOT EDIT
 agentio:
+  sandbox:
+    enabled: false
   trafficProxy:
     caAddress: ""
     caCertConfigMap: agentio-ca-root-cert
@@ -197,7 +199,7 @@ agentio:
       digest: ""
       registry: ""
       repository: openkruise/ztunnel
-      tag: 0.2.0
+      tag: 0.4.1
     imagePullPolicy: IfNotPresent
     includeInboundPorts: '*'
     includeOutboundIPRanges: '*'
@@ -206,7 +208,7 @@ agentio:
       digest: ""
       registry: ""
       repository: openkruise/proxy-init
-      tag: 0.2.0
+      tag: 0.4.1
     initResources:
       limits:
         cpu: "1"
@@ -214,6 +216,9 @@ agentio:
       requests:
         cpu: 100m
         memory: 128Mi
+    natOutputPriority: "-100"
+    nativeNftables: false
+    rejectNonTCP: false
     resources:
       limits:
         cpu: 200m

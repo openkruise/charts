@@ -16,7 +16,7 @@ data:
       "initContainers": [
         {
           "args": [
-            "istio-iptables",
+            "proxy-init",
             "-p",
             "15001",
             "-z",
@@ -45,17 +45,13 @@ data:
             "-o",
             {{ .Values.agentio.trafficProxy.excludeOutboundPorts | quote }}
             {{- end }},
-            "--log_output_level=default:info"
+            "--log-output-level=default:info"
           ],
           "env": [
-            {
-              "name": "ISTIO_META_DNS_CAPTURE",
-              "value": {{ .Values.agentio.trafficProxy.dnsCapture | toString | quote }}
-            },
-            {
-              "name": "ISTIO_META_ENABLE_HBONE",
-              "value": "true"
-            }
+            { "name": "AGENTIO_REDIRECT_DNS", "value": {{ .Values.agentio.trafficProxy.dnsCapture | toString | quote }} },
+            { "name": "AGENTIO_NATIVE_NFTABLES", "value": {{ .Values.agentio.trafficProxy.nativeNftables | toString | quote }} },
+            { "name": "AGENTIO_NATIVE_NFTABLES_OUTPUT_PRIORITY", "value": {{ .Values.agentio.trafficProxy.natOutputPriority | quote }} },
+            { "name": "AGENTIO_REJECT_NON_TCP", "value": {{ .Values.agentio.trafficProxy.rejectNonTCP | toString | quote }} }
           ],
           "image": {{ include "agentio.registryImage" (dict "root" . "image" .Values.agentio.trafficProxy.initImage) | quote }},
           "imagePullPolicy": {{ .Values.agentio.trafficProxy.imagePullPolicy | quote }},
@@ -86,7 +82,11 @@ data:
           "env": [
             {
               "name": "ENABLE_SANDBOX_MANAGER",
-              "value": "true"
+              "value": {{ .Values.agentio.sandbox.enabled | toString | quote }}
+            },
+            {
+              "name": "AGENTIO_SANDBOX_MODE",
+              "value": {{ .Values.agentio.sandbox.enabled | toString | quote }}
             },
             {
               "name": "ENABLE_FIREWALL_RULES",
@@ -217,6 +217,11 @@ data:
           "securityContext": {
             "allowPrivilegeEscalation": false,
             "capabilities": {
+              {{- if .Values.agentio.trafficProxy.enableFirewallRules }}
+              "add": [
+                "NET_ADMIN"
+              ],
+              {{- end }}
               "drop": [
                 "ALL"
               ]
@@ -224,8 +229,8 @@ data:
             "privileged": false,
             "readOnlyRootFilesystem": true,
             "runAsGroup": 1337,
-            "runAsNonRoot": true,
-            "runAsUser": 1337
+            "runAsNonRoot": {{ not .Values.agentio.trafficProxy.enableFirewallRules }},
+            "runAsUser": {{ if .Values.agentio.trafficProxy.enableFirewallRules }}0{{ else }}1337{{ end }}
           },
           "volumeMounts": [
             {
@@ -247,6 +252,12 @@ data:
               "mountPath": "/tmp",
               "name": "traffic-proxy-tmp"
             }
+            {{- if .Values.agentio.sandbox.enabled }},
+            {
+              "mountPath": "/var/lib/ztunnel/sandbox",
+              "name": "agentio-sandbox-state"
+            }
+            {{- end }}
           ]
         }
       ],
@@ -292,6 +303,12 @@ data:
           "emptyDir": {},
           "name": "traffic-proxy-tmp"
         }
+        {{- if .Values.agentio.sandbox.enabled }},
+        {
+          "emptyDir": {},
+          "name": "agentio-sandbox-state"
+        }
+        {{- end }}
       ]
     }
   agent-runtime: |
