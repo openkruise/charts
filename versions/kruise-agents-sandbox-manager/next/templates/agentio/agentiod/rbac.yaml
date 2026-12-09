@@ -21,8 +21,16 @@ rules:
     resources: ["customresourcedefinitions"]
     verbs: ["get", "list", "watch"]
   - apiGroups: ["agents.kruise.io"]
-    resources: ["sandboxes", "trafficpolicies", "globaltrafficpolicies", "securityprofiles", "globalsecurityprofiles"]
+    resources: ["trafficpolicies", "globaltrafficpolicies", "securityprofiles", "globalsecurityprofiles"]
     verbs: ["get", "list", "watch"]
+  {{- if .Values.agentio.sandbox.enabled }}
+  - apiGroups: ["agents.kruise.io"]
+    resources: ["sandboxes"]
+    verbs: ["get", "list", "watch"]
+  {{- end }}
+  - apiGroups: ["agents.kruise.io"]
+    resources: ["securityprofiles/status", "globalsecurityprofiles/status", "trafficpolicies/status", "globaltrafficpolicies/status"]
+    verbs: ["patch"]
   - apiGroups: ["gateway.networking.k8s.io"]
     resources: ["gateways", "gatewayclasses"]
     verbs: ["get", "list", "watch"]
@@ -30,7 +38,13 @@ rules:
     resources: ["tokenreviews"]
     verbs: ["create"]
 
-  {{- if eq .Values.agentio.egressGateway.mode "gatewayAPI" }}
+  - apiGroups: ["admissionregistration.k8s.io"]
+    resources: ["validatingwebhookconfigurations"]
+    verbs: ["get", "list", "watch", "update"]
+  {{- if .Values.agentio.agentiod.gatewayDeployer.enabled }}
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["patch"]
   - apiGroups: ["gateway.networking.k8s.io"]
     resources: ["gateways/status", "gatewayclasses/status"]
     verbs: ["get", "update", "patch"]

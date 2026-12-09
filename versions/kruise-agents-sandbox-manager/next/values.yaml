@@ -328,18 +328,10 @@ tls:
   # certificate used for credential-provider mTLS.
   epe:
     # -- Opt-in. Requires agentio.epe.mode=managed and
-    # agentio.epe.credentialProvider.mtls.source=files. The certificate is
-    # written into the same files Secret EPE mounts, with keys remapped to the
-    # client.crt/client.key/ca.crt names EPE reads.
-    # The EPE Certificate is created in the agentio namespace, so the default
-    # namespaced Issuer only works when that namespace also holds the CA Issuer
-    # (agentio.global.namespace and the controller's namespace both default to
-    # sandbox-system, matching the same-namespace, one-Issuer topology). If you
-    # deploy agentio into a different namespace, either set issuerKind:
-    # ClusterIssuer and issuerName to an operator-provided ClusterIssuer, or
-    # replicate the CA Issuer into the agentio namespace. The external
-    # credential provider must trust this CA, and the ca.crt written is this CA —
-    # correct only if the provider's server certificate chains to it.
+    # agentio.epe.credentialProvider.mtls.source=secret. Set mtls.secret.namespace
+    # and mtls.secret.name to the Secret EPE watches. A namespaced Issuer must
+    # be in the Secret namespace. The credential provider must trust the issuer's
+    # CA, which EPE also uses to verify the provider's server certificate.
     enabled: false
     # -- Certificate resource name. Empty defaults to <epe-fullname>-mtls-client-cert.
     certificateName: ""
@@ -354,8 +346,12 @@ tls:
 # BEGIN GENERATED AGENTIO VALUES - DO NOT EDIT
 agentio:
   enabled: false
+  sandbox:
+    # Enable Kruise Sandbox discovery and the sidecar Sandbox Manager together.
+    # Requires the Kruise Sandbox CRD; not supported with profile=ambient.
+    enabled: false
   global:
-    tag: "0.2.0"
+    tag: "0.4.1"
     imagePullPolicy: IfNotPresent
     imagePullSecrets: []
     clusterId: Kubernetes
@@ -369,11 +365,33 @@ agentio:
     nameOverride: agentiod
     fullnameOverride: ""
     replicaCount: 1
+    # Optional agentiod instances dedicated to gateway, Porter and managed EPE.
+    # Creates a separate <agentiod-name>-policy Deployment and Service.
+    # Policy Pods carry agentio.kruise.io/control-plane-pool: policy.
+    # Shares agentiod's image, configuration, ServiceAccount and CA root; each pool
+    # has a serving certificate for its own Service name. Policy replicas do not run
+    # the injector, client trust distributor or gateway deployment controller.
+    policyPool:
+      # Switches gateway/Porter/EPE default ADS and CA endpoints to the policy Service.
+      # The original agentiod Deployment/Service and ztunnel addresses stay unchanged.
+      # No automatic fallback to agentiod; migrate clients back before disabling.
+      enabled: false
+      # Independent of agentiod.replicaCount and the original Deployment's HPA.
+      replicaCount: 2
+      # Per-policy-Pod resources; does not inherit agentiod.resources.
+      resources:
+        requests: {cpu: 500m, memory: 512Mi}
+      # Independent nodeSelector, tolerations and affinity for policy replicas.
+      nodeSelector: {}
+      tolerations: []
+      affinity: {}
+      # Inherits agentiod.env; entries here override it only for policy replicas.
+      env: {}
     image:
       digest: ""
       registry: ""
       repository: openkruise/agentiod
-      tag: 0.2.0
+      tag: 0.4.1
     serviceAccount:
       create: true
       name: ""
@@ -412,6 +430,7 @@ agentio:
         drop: [ALL]
       readOnlyRootFilesystem: true
     tokenAudience: agentio-ca
+    kubernetesWorkloadAuthMode: local
     logging:
       level: info
       format: text
@@ -434,27 +453,48 @@ agentio:
     config:
       name: agentio-config
       primaryName: agentio-config-primary
+      # Shared AgentioConfig fields, including EPE's extensionProviders and defaultProviders.
       values: {}
       sourcesName: agentio-config-sources
       sources: ""
     gatewayDeployer:
       leaseName: agentiod-gateway-deployer-leader
+      # Gateway objects and per-Gateway deployment patches are user-managed.
+      enabled: false
     networkPolicy:
       enabled: false
+    # Sandbox mode is managed by sandbox.enabled, not env overrides.
     env: {}
   egressGateway:
-    mode: static
+    # Only controls the Helm-managed Deployment; common defaults below also apply to Gateway API.
+    enabled: true
+    # Shared by Helm-managed Envoy and controller-created Envoy/native gateways.
+    # First-party CONNECT processing; independent of epe.mode and sandboxExtProc.
+    porter:
+      # Shared across resource types; zero disables the corresponding limit.
+      cache:
+        idleTTL: 10m
+        maxEntries: 0
+      image:
+        digest: ""
+        registry: ""
+        repository: openkruise/agentio-porter
+        tag: 0.4.1
+      resources:
+        requests: {cpu: 50m, memory: 64Mi}
+        limits: {memory: 256Mi}
     nameOverride: agentio-egress
     fullnameOverride: ""
     image:
       digest: ""
       registry: ""
-      repository: openkruise/proxyv2
-      tag: 0.2.0
+      repository: openkruise/agentio-gateway
+      tag: 0.4.1
     tokenAudience: agentio-ca
     replicaCount: 2
     serviceAccount:
       create: true
+      # Empty follows the gateway name; an explicit name must match it.
       name: ""
       annotations: {}
     rbac:
@@ -478,10 +518,10 @@ agentio:
       enabled: true
       minAvailable: 1
     terminationGracePeriodSeconds: 30
+    agentConfig: {}
+    # Common Envoy agent settings above; these two CLI overrides are Helm-only.
     statsFlushInterval: ""
     statsEvictionInterval: ""
-    sniTrafficPolicy:
-      enabled: false
     env: {}
     podAnnotations: {}
     podLabels: {}
@@ -491,18 +531,16 @@ agentio:
     topologySpreadConstraints: []
     networkPolicy:
       enabled: false
-    gatewayAPI:
-      create: false
-      name: agentio-egress
-      gatewayClassName: agentio-egress
-      infrastructure: {}
-      annotations: {}
-      labels: {}
-      listeners:
-        - name: mesh
-          port: 15008
-          protocol: HBONE
   epe:
+    # Profile body source: kubernetes (informer cache) or xds (control plane).
+    securityProfileSource: kubernetes
+    # Retain deleted administrator profiles in kubernetes mode; 0s disables.
+    profileDeletionGracePeriod: 60s
+    xdsCache:
+      idleTTL: 10m
+      maxEntries: 0
+    # system watches the EPE namespace; cluster watches all namespaces and grants global Secret list/watch.
+    secretWatchScope: system
     mode: managed
     nameOverride: agentio-epe
     fullnameOverride: ""
@@ -510,8 +548,13 @@ agentio:
       digest: ""
       registry: ""
       repository: openkruise/agentio-epe
-      tag: 0.2.0
+      tag: 0.4.1
     replicaCount: 1
+    # Keep serving while endpoint withdrawal propagates; zero omits the sleep hook.
+    # Requires PodLifecycleSleepAction (enabled by default in Kubernetes 1.30+).
+    preStopDelaySeconds: 10
+    # Includes preStop and EPE's 30-second gRPC drain, plus cleanup time.
+    terminationGracePeriodSeconds: 45
     serviceAccount:
       create: true
       name: ""
@@ -524,11 +567,35 @@ agentio:
       address: ""
       port: 9002
     messageTimeout: 5s
+    tls:
+      # Enable workload mTLS between the gateway and EPE.
+      enabled: false
+      # Managed EPE only. Enabling TLS is sufficient to request and renew certificates
+      # from this chart's Agentiod; certificateSource can be omitted or left as {}.
+      # The CA address follows Agentiod's Service name, namespace and global.clusterDomain.
+      # The chart mounts roots from agentiod.ca.trustBundleConfigMapName and projects
+      # an EPE ServiceAccount token using agentiod.tokenAudience.
+      # Select at most one of ca or file. Configure custom mounts below.
+      certificateSource: {}
+      # certificateSource:
+      #   ca:
+      #     address: ca.example:15012
+      #     tokenFile: /custom/token
+      #     caCertificateFile: /custom/root.pem
+      # Set only the CA fields you need to override; omitted fields keep these defaults.
+      # Explicit tokenFile/caCertificateFile paths disable their automatic mounts.
+      # certificateSource:
+      #   file:
+      #     certificateFile: /etc/epe/tls/tls.crt
+      #     privateKeyFile: /etc/epe/tls/tls.key
+      #     caCertificateFile: /etc/epe/trust/ca.crt
+      # EPE identities accepted by the gateway. Managed mode defaults to EPE's SA.
+      # External mode requires an explicit list.
+      peerSpiffeIDs: []
     credentialProvider:
       url: ""
       mtls:
-        source: files
-        secretName: ""
+        source: none
         secret:
           namespace: ""
           name: ""
@@ -538,6 +605,10 @@ agentio:
     auditWebhook:
       insecureSkipVerify: false
     env: {}
+    # Native Kubernetes volumes and mounts, also available when TLS is disabled.
+    # Mount certificate directories without subPath to receive projected updates.
+    extraVolumes: []
+    extraVolumeMounts: []
     resources:
       requests:
         cpu: 500m

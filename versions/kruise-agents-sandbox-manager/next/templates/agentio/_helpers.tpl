@@ -6,7 +6,7 @@
 
 
 {{- define "agentio.gatewayDeployerEnabled" -}}
-{{- eq .Values.agentio.egressGateway.mode "gatewayAPI" -}}
+{{- .Values.agentio.agentiod.gatewayDeployer.enabled -}}
 {{- end -}}
 
 {{- define "agentio.epeEnabled" -}}
@@ -36,21 +36,61 @@
 {{- end -}}
 
 {{- define "agentio.validate" -}}
-{{- if and (eq .Values.agentio.egressGateway.mode "gatewayAPI") .Values.agentio.egressGateway.gatewayAPI.create -}}
-{{- if empty .Values.agentio.egressGateway.gatewayAPI.name -}}
-{{- fail "egressGateway.gatewayAPI.name is required when mode=gatewayAPI and create=true" -}}
+{{- if and .Values.agentio.egressGateway.enabled (ne (include "agentio.gateway.serviceAccountName" .) (include "agentio.gateway.fullname" .)) -}}
+{{- fail "egressGateway.serviceAccount.name must match the gateway name; set egressGateway.fullnameOverride to rename the gateway and its identity together" -}}
 {{- end -}}
-{{- if empty .Values.agentio.egressGateway.gatewayAPI.gatewayClassName -}}
-{{- fail "egressGateway.gatewayAPI.gatewayClassName is required when mode=gatewayAPI and create=true" -}}
+{{- if and (false) .Values.agentio.sandbox.enabled -}}
+{{- fail "sandbox.enabled is not supported with profile=ambient; use profile=sidecar" -}}
 {{- end -}}
-{{- if empty .Values.agentio.egressGateway.gatewayAPI.listeners -}}
-{{- fail "egressGateway.gatewayAPI.listeners must contain at least one listener when mode=gatewayAPI and create=true" -}}
+{{- range $name := list "AGENTIO_SANDBOX_MODE" "AGENTIO_SANDBOX_RUNTIMES" -}}
+{{- if hasKey $.Values.agentio.agentiod.env $name -}}
+{{- fail (printf "agentiod.env.%s is managed by sandbox.enabled; remove the env override" $name) -}}
+{{- end -}}
+{{- end -}}
+{{- if hasKey .Values.agentio.epe.env "AGENTIO_SANDBOX_MODE" -}}
+{{- fail "epe.env.AGENTIO_SANDBOX_MODE is managed by sandbox.enabled; remove the env override" -}}
+{{- end -}}
+
+{{- if .Values.agentio.epe.tls.enabled -}}
+{{- if eq .Values.agentio.epe.mode "managed" -}}
+{{- $certificateSource := .Values.agentio.epe.tls.certificateSource | default dict -}}
+{{- if and (hasKey $certificateSource "ca") (hasKey $certificateSource "file") -}}
+{{- fail "epe.tls.certificateSource.ca and file are mutually exclusive" -}}
+{{- end -}}
+{{- range $kind, $settings := $certificateSource -}}
+{{- if not (has $kind (list "ca" "file")) -}}
+{{- fail "epe.tls.certificateSource must select ca or file" -}}
+{{- end -}}
+{{- if eq $kind "ca" -}}
+{{- range $field, $value := $settings -}}
+{{- if empty $value -}}
+{{- fail (printf "epe.tls.certificateSource.ca.%s must not be empty when specified" $field) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if eq $kind "file" -}}
+{{- range $field := list "certificateFile" "privateKeyFile" "caCertificateFile" -}}
+{{- if empty (index $settings $field) -}}
+{{- fail (printf "epe.tls.certificateSource.file.%s is required" $field) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if and (eq .Values.agentio.epe.mode "external") (empty .Values.agentio.epe.tls.peerSpiffeIDs) -}}
+{{- fail "epe.tls.peerSpiffeIDs is required for external mTLS" -}}
 {{- end -}}
 {{- end -}}
 {{- if eq .Values.agentio.epe.mode "managed" -}}
+{{- if le (int .Values.agentio.epe.terminationGracePeriodSeconds) (int .Values.agentio.epe.preStopDelaySeconds) -}}
+{{- fail "epe.terminationGracePeriodSeconds must exceed epe.preStopDelaySeconds to leave time for RPC draining" -}}
+{{- end -}}
+{{- if not (has .Values.agentio.epe.secretWatchScope (list "system" "cluster")) -}}
+{{- fail "epe.secretWatchScope must be system or cluster" -}}
+{{- end -}}
 {{- $source := .Values.agentio.epe.credentialProvider.mtls.source -}}
-{{- if not (has $source (list "files" "secret" "none")) -}}
-{{- fail (printf "epe.credentialProvider.mtls.source must be files, secret, or none; got %q" $source) -}}
+{{- if not (has $source (list "secret" "none")) -}}
+{{- fail (printf "epe.credentialProvider.mtls.source must be secret or none; got %q" $source) -}}
 {{- end -}}
 {{- if and (eq $source "secret") (or (empty .Values.agentio.epe.credentialProvider.mtls.secret.namespace) (empty .Values.agentio.epe.credentialProvider.mtls.secret.name)) -}}
 {{- fail "epe.credentialProvider.mtls.secret.namespace and name are required when source=secret" -}}
@@ -81,6 +121,18 @@ app.kubernetes.io/name: {{ include "agentio.agentiod.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
+{{- define "agentio.agentiod.policyFullname" -}}
+{{- printf "%s-policy" (include "agentio.agentiod.fullname" . | trunc 56 | trimSuffix "-") -}}
+{{- end -}}
+
+{{- define "agentio.agentiod.policyAddress" -}}
+{{- $service := include "agentio.agentiod.fullname" . -}}
+{{- if .Values.agentio.agentiod.policyPool.enabled -}}
+{{- $service = include "agentio.agentiod.policyFullname" . -}}
+{{- end -}}
+{{- printf "%s.%s.svc.%s:15012" $service (include "agentio.namespace" .) .Values.agentio.global.clusterDomain -}}
+{{- end -}}
+
 {{- define "agentio.agentiod.serviceAccountName" -}}
 {{- default (include "agentio.agentiod.fullname" .) .Values.agentio.agentiod.serviceAccount.name -}}
 {{- end -}}
@@ -95,6 +147,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 
 {{- define "agentio.agentiod.caConfigMapName" -}}
 {{- default .Values.agentio.global.caCertConfigMap .Values.agentio.agentiod.ca.configMapName -}}
+{{- end -}}
+
+{{- define "agentio.agentiod.caAddress" -}}
+{{- printf "%s.%s.svc.%s:15012" (include "agentio.agentiod.fullname" .) (include "agentio.namespace" .) .Values.agentio.global.clusterDomain -}}
 {{- end -}}
 
 
@@ -118,7 +174,7 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- define "agentio.gateway.image" -}}
 {{- include "agentio.registryImage" (dict "root" . "image" .Values.agentio.egressGateway.image "globalRegistry" .Values.agentio.global.registry "defaultTag" .Values.agentio.global.tag) -}}
 {{- end -}}
-{{- define "agentio.gateway.xdsAddress" -}}{{ printf "%s.%s.svc.%s:15012" (include "agentio.agentiod.fullname" .) (include "agentio.namespace" .) .Values.agentio.global.clusterDomain }}{{- end -}}
+{{- define "agentio.gateway.xdsAddress" -}}{{ include "agentio.agentiod.policyAddress" . }}{{- end -}}
 {{- define "agentio.gateway.epeAddress" -}}{{ include "agentio.epeAddress" . }}{{- end -}}
 {{- define "agentio.gateway.labels" -}}
 helm.sh/chart: {{ include "agentio.chart" . }}
@@ -127,12 +183,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 app.kubernetes.io/part-of: agentio
 app.kubernetes.io/component: egress-gateway
-networking.agents.kruise.io/sandbox-egress: "true"
 gateway.networking.k8s.io/gateway-name: {{ include "agentio.gateway.fullname" . }}
 {{- end -}}
 {{- define "agentio.gateway.selectorLabels" -}}
 gateway.networking.k8s.io/gateway-name: {{ include "agentio.gateway.fullname" . }}
-networking.agents.kruise.io/sandbox-egress: "true"
 {{- end -}}
 
 {{- define "agentio.epe.name" -}}{{ default "agentio-epe" .Values.agentio.epe.nameOverride | trunc 63 | trimSuffix "-" }}{{- end -}}
@@ -141,7 +195,6 @@ networking.agents.kruise.io/sandbox-egress: "true"
 {{- define "agentio.epe.image" -}}
 {{- include "agentio.registryImage" (dict "root" . "image" .Values.agentio.epe.image "globalRegistry" .Values.agentio.global.registry "defaultTag" .Values.agentio.global.tag) -}}
 {{- end -}}
-{{- define "agentio.epe.mtlsSecretName" -}}{{ default (printf "%s-mtls-client-cert" (include "agentio.epe.fullname" .)) .Values.agentio.epe.credentialProvider.mtls.secretName }}{{- end -}}
 {{- define "agentio.epe.labels" -}}
 helm.sh/chart: {{ include "agentio.chart" . }}
 app.kubernetes.io/name: {{ include "agentio.epe.name" . }}
@@ -153,4 +206,8 @@ app.kubernetes.io/component: extproc
 {{- define "agentio.epe.selectorLabels" -}}
 app.kubernetes.io/name: {{ include "agentio.epe.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+
+{{- define "agentio.gateway.porterImage" -}}
+{{- include "agentio.registryImage" (dict "root" . "image" .Values.agentio.egressGateway.porter.image "globalRegistry" .Values.agentio.global.registry "defaultTag" .Values.agentio.global.tag) -}}
 {{- end -}}
