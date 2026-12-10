@@ -35,7 +35,9 @@ spec:
       hostNetwork: {{ .Values.controller.hostNetwork | default false }}
       dnsPolicy: ClusterFirst
       {{- if gt (int .Values.gracefulShutdown.preStopSleepSeconds) 0 }}
-      terminationGracePeriodSeconds: {{ add (int .Values.gracefulShutdown.preStopSleepSeconds) 30 }}
+      terminationGracePeriodSeconds: {{ add (int .Values.gracefulShutdown.preStopSleepSeconds) 150 }}
+      {{- else }}
+      terminationGracePeriodSeconds: 150
       {{- end }}
       containers:
         - name: controller
@@ -106,8 +108,9 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
           startupProbe:
-            tcpSocket:
-              port: 7789
+            httpGet:
+              path: /health
+              port: 8080
             initialDelaySeconds: 10
             periodSeconds: 10
             failureThreshold: 30
