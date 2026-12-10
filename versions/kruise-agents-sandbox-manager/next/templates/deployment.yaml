@@ -35,7 +35,9 @@ spec:
       hostNetwork: {{ .Values.controller.hostNetwork | default false }}
       dnsPolicy: ClusterFirst
       {{- if gt (int .Values.gracefulShutdown.preStopSleepSeconds) 0 }}
-      terminationGracePeriodSeconds: {{ add (int .Values.gracefulShutdown.preStopSleepSeconds) 30 }}
+      terminationGracePeriodSeconds: {{ add (int .Values.gracefulShutdown.preStopSleepSeconds) 150 }}
+      {{- else }}
+      terminationGracePeriodSeconds: 150
       {{- end }}
       containers:
         - name: controller
@@ -55,6 +57,7 @@ spec:
             - --kube-client-qps=10000
             - --kube-client-burst=30000
             - --e2b-enable-auth={{ .Values.e2b.enableAuth }}
+            - --e2b-enable-volume-api=true
             - --e2b-max-timeout={{ int .Values.e2b.maxTimeout }}
             - --e2b-key-storage={{ .Values.e2b.keyStorage.mode }}
             - --e2b-key-storage-disable-schema-auto-update
@@ -106,8 +109,9 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
           startupProbe:
-            tcpSocket:
-              port: 7789
+            httpGet:
+              path: /health
+              port: 8080
             initialDelaySeconds: 10
             periodSeconds: 10
             failureThreshold: 30
