@@ -57,6 +57,7 @@ spec:
             - --kube-client-qps=10000
             - --kube-client-burst=30000
             - --e2b-enable-auth={{ .Values.e2b.enableAuth }}
+            - --e2b-enable-volume-api=true
             - --e2b-max-timeout={{ int .Values.e2b.maxTimeout }}
             - --e2b-key-storage={{ .Values.e2b.keyStorage.mode }}
             - --e2b-key-storage-disable-schema-auto-update
