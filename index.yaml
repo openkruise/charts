@@ -1471,6 +1471,20 @@ entries:
   - annotations:
       artifacthub.io/changes: '- "[Changed]: https://github.com/openkruise/kruise-game/blob/master/CHANGELOG.md"'
     apiVersion: v1
+    appVersion: 1.2.0
+    created: "2026-12-22T15:21:12.101127345Z"
+    description: Helm chart for kruise-game components
+    digest: 6bc0eddefb72775cb80f153b776407c618dc83ce08e0fb345d19153f82b5f8a9
+    kubeVersion: '>= 1.18.0-0'
+    name: kruise-game
+    sources:
+    - https://github.com/openkruise/kruise-game
+    urls:
+    - https://github.com/openkruise/charts/releases/download/kruise-game-1.2.0/kruise-game-1.2.0.tgz
+    version: 1.2.0
+  - annotations:
+      artifacthub.io/changes: '- "[Changed]: https://github.com/openkruise/kruise-game/blob/master/CHANGELOG.md"'
+    apiVersion: v1
     appVersion: 1.1.0
     created: "2026-06-25T12:01:18.974566097Z"
     description: Helm chart for kruise-game components
@@ -1927,4 +1941,4 @@ entries:
     urls:
     - https://github.com/openkruise/charts/releases/download/kruise-state-metrics-0.1.0/kruise-state-metrics-0.1.0.tgz
     version: 0.1.0
-generated: "2026-11-05T09:45:22.15498427Z"
+generated: "2026-12-22T15:21:12.101502323Z"
