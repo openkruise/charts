@@ -3,6 +3,11 @@
 {{- if eq .Values.agentio.epe.mode "managed" }}
 {{- include "agentio.validate" . }}
 {{- $source := .Values.agentio.epe.credentialProvider.mtls.source }}
+{{- $certificateSource := .Values.agentio.epe.tls.certificateSource | default dict }}
+{{- $ca := $certificateSource.ca | default dict }}
+{{- $caMode := and .Values.agentio.epe.tls.enabled (not (hasKey $certificateSource "file")) }}
+{{- $mountRoot := not (hasKey $ca "caCertificateFile") }}
+{{- $mountToken := not (hasKey $ca "tokenFile") }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -33,6 +38,7 @@ spec:
         {{- end }}
     spec:
       serviceAccountName: {{ include "agentio.epe.serviceAccountName" . }}
+      terminationGracePeriodSeconds: {{ .Values.agentio.epe.terminationGracePeriodSeconds }}
       {{- with .Values.agentio.global.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
@@ -42,11 +48,52 @@ spec:
           image: {{ include "agentio.epe.image" . | quote }}
           imagePullPolicy: {{ .Values.agentio.global.imagePullPolicy }}
           args:
+            - -namespace={{ (include "agentio.namespace" .) }}
+            - -secret-watch-scope={{ .Values.agentio.epe.secretWatchScope }}
+            - --security-profile-source={{ .Values.agentio.epe.securityProfileSource }}
+            - --profile-deletion-grace-period={{ .Values.agentio.epe.profileDeletionGracePeriod }}
+            - --xds-address={{ include "agentio.gateway.xdsAddress" . }}
+            - --xds-cluster-id={{ .Values.agentio.global.clusterId }}
+            - --xds-cache-idle-ttl={{ .Values.agentio.epe.xdsCache.idleTTL }}
+            - --xds-cache-max-entries={{ .Values.agentio.epe.xdsCache.maxEntries }}
+            - --domain={{ .Values.agentio.global.clusterDomain }}
+            - {{ printf "--xds-token-path=%s" (default "/var/run/secrets/tokens/agentio-token" $ca.tokenFile) | quote }}
+            - {{ printf "--xds-root-path=%s" (default "/var/run/secrets/agentio/root-cert.pem" $ca.caCertificateFile) | quote }}
+            {{- if .Values.agentio.epe.tls.enabled }}
+            {{- if $caMode }}
+            - -tls-source=ca
+            - {{ printf "-ca-address=%s" (default (include "agentio.gateway.xdsAddress" .) $ca.address) | quote }}
+            - {{ printf "-ca-token-path=%s" (default "/var/run/secrets/tokens/agentio-token" $ca.tokenFile) | quote }}
+            - {{ printf "-ca-root-path=%s" (default "/var/run/secrets/agentio/root-cert.pem" $ca.caCertificateFile) | quote }}
+            - -tls-spiffe-id={{ printf "spiffe://%s/ns/%s/sa/%s" .Values.agentio.global.trustDomain (include "agentio.namespace" .) (include "agentio.epe.serviceAccountName" .) }}
+            {{- else }}
+            - -tls-source=file
+            - {{ printf "-tls-cert-path=%s" $certificateSource.file.certificateFile | quote }}
+            - {{ printf "-tls-key-path=%s" $certificateSource.file.privateKeyFile | quote }}
+            - {{ printf "-tls-ca-path=%s" $certificateSource.file.caCertificateFile | quote }}
+            {{- end }}
+            {{- end }}
             - -grpc-port={{ .Values.agentio.epe.service.grpcPort }}
             - -grpc-health-port={{ .Values.agentio.epe.service.healthPort }}
             - -metrics-port={{ .Values.agentio.epe.service.metricsPort }}
             - -audit-webhook-insecure-skip-verify={{ .Values.agentio.epe.auditWebhook.insecureSkipVerify }}
           env:
+            - name: AGENTIO_CONFIGMAP_NAME
+              value: {{ .Values.agentio.agentiod.config.name | quote }}
+            - name: AGENTIO_PRIMARY_CONFIGMAP_NAME
+              value: {{ .Values.agentio.agentiod.config.primaryName | quote }}
+            - name: AGENTIO_SANDBOX_MODE
+              value: {{ .Values.agentio.sandbox.enabled | quote }}
+            - name: POD_NAMESPACE
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: POD_UID
+              valueFrom: {fieldRef: {fieldPath: metadata.uid}}
+            - name: POD_IP
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
             - name: IDENTITY_PROVIDER_URL
               value: {{ .Values.agentio.epe.credentialProvider.url | quote }}
             - name: TOKEN_CACHE_TTL
@@ -73,12 +120,18 @@ spec:
             - {name: extproc, containerPort: {{ .Values.agentio.epe.service.grpcPort }}}
             - {name: health, containerPort: {{ .Values.agentio.epe.service.healthPort }}}
             - {name: metrics, containerPort: {{ .Values.agentio.epe.service.metricsPort }}}
+          {{- if gt (int .Values.agentio.epe.preStopDelaySeconds) 0 }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ .Values.agentio.epe.preStopDelaySeconds }}
+          {{- end }}
           livenessProbe:
-            grpc: {port: {{ .Values.agentio.epe.service.healthPort }}}
+            grpc: {port: {{ .Values.agentio.epe.service.healthPort }}, service: liveness}
             initialDelaySeconds: 5
             periodSeconds: 10
           readinessProbe:
-            grpc: {port: {{ .Values.agentio.epe.service.healthPort }}}
+            grpc: {port: {{ .Values.agentio.epe.service.healthPort }}, service: readiness}
             initialDelaySeconds: 3
             periodSeconds: 5
           resources:
@@ -90,29 +143,44 @@ spec:
             runAsUser: 65532
             runAsGroup: 65532
             runAsNonRoot: true
-          {{- if eq $source "files" }}
+          {{- if or $mountRoot $mountToken .Values.agentio.epe.extraVolumeMounts }}
           volumeMounts:
-            - name: credential-provider-mtls
-              mountPath: /etc/epe/credential-provider
+            {{- if $mountRoot }}
+            - name: workload-root
+              mountPath: /var/run/secrets/agentio
               readOnly: true
-          {{- end }}
-      {{- if eq $source "files" }}
-      volumes:
-        - name: credential-provider-mtls
-          secret:
-            secretName: {{ include "agentio.epe.mtlsSecretName" . }}
-            optional: true
-            {{- if and .Values.enableTLS .Values.tls.epe.enabled }}
-            # cert-manager writes tls.crt/tls.key/ca.crt; the EPE loader reads
-            # client.crt/client.key/ca.crt, so remap the key pair at mount time.
-            items:
-              - key: ca.crt
-                path: ca.crt
-              - key: tls.crt
-                path: client.crt
-              - key: tls.key
-                path: client.key
             {{- end }}
+            {{- if $mountToken }}
+            - name: workload-token
+              mountPath: /var/run/secrets/tokens
+              readOnly: true
+            {{- end }}
+            {{- with .Values.agentio.epe.extraVolumeMounts }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- end }}
+      {{- if or $mountRoot $mountToken .Values.agentio.epe.extraVolumes }}
+      volumes:
+        {{- if $mountRoot }}
+        - name: workload-root
+          configMap:
+            name: {{ .Values.agentio.agentiod.ca.trustBundleConfigMapName }}
+            items:
+            - key: root-cert.pem
+              path: root-cert.pem
+        {{- end }}
+        {{- if $mountToken }}
+        - name: workload-token
+          projected:
+            sources:
+            - serviceAccountToken:
+                audience: {{ .Values.agentio.agentiod.tokenAudience | quote }}
+                expirationSeconds: 3600
+                path: agentio-token
+        {{- end }}
+        {{- with .Values.agentio.epe.extraVolumes }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
       {{- end }}
       {{- with .Values.agentio.epe.nodeSelector }}
       nodeSelector:

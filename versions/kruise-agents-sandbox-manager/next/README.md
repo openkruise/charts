@@ -145,13 +145,14 @@ All remaining parameters are optional. Sensible defaults apply and most installs
 | `tls.oidc.discoveryUrl` | Absolute HTTPS discovery URL of the token issuer; required when JWT auth is enabled, the verifier fails to initialize while empty | `""` |
 | `tls.oidc.caConfigMapName` / `caConfigMapKey` | ConfigMap holding the CA verifying the issuer's TLS certificate; defaults point at the trust-manager Bundle created by the controller chart | `sandbox-ca-bundle` / `ca.crt` |
 | `tls.oidc.clockSkew` | Optional token clock-skew override (e.g. `1m`); empty uses the default | `""` |
-| `tls.epe.enabled` | Issue the traffic-extension (EPE) credential-provider client certificate; requires `agentio.epe.mode=managed` and `agentio.epe.credentialProvider.mtls.source=files` | `false` |
+| `tls.epe.enabled` | Issue the EPE credential-provider client certificate. Requires managed EPE and `agentio.epe.credentialProvider.mtls.source=secret` | `false` |
 | `tls.epe.certificateName` / `commonName` | Certificate resource / common name; empty defaults to `<epe-fullname>-mtls-client-cert` / `system:<epe-fullname>` | `""` |
-| `tls.epe.issuerName` / `issuerKind` / `issuerGroup` | Issuer signing the EPE client certificate; the namespaced default Issuer only works when the agentio namespace also holds the CA Issuer | `sandbox-signing-issuer` / `Issuer` / `cert-manager.io` |
+| `tls.epe.issuerName` / `issuerKind` / `issuerGroup` | Issuer signing the EPE client certificate. A namespaced Issuer must be in the credential-provider Secret namespace | `sandbox-signing-issuer` / `Issuer` / `cert-manager.io` |
 | `tls.epe.duration` / `renewBefore` | EPE certificate lifetime / renewal window | `2160h` / `360h` |
 | `agentio.enabled` | Deploy the embedded Agentio control plane | `false` |
+| `agentio.sandbox.enabled` | Enable Sandbox discovery and Sandbox policies. Set this in the controller release too | `false` |
 | `agentio.global.registry` | Default registry for Agentio images; empty inherits `image.registry` | `""` |
-| `agentio.global.tag` | Default tag for Agentio images, overridable per component | `0.2.0` |
+| `agentio.global.tag` | Release tag for Agentio images | `0.4.1` |
 | `agentio.global.imagePullPolicy` | Default pull policy for Agentio images | `IfNotPresent` |
 | `agentio.global.imagePullSecrets` | Default pull secrets for Agentio images | `[]` |
 | `agentio.global.namespace` | Agentio control-plane namespace | `sandbox-system` |
@@ -164,24 +165,27 @@ All remaining parameters are optional. Sensible defaults apply and most installs
 | `agentio.agentiod.replicaCount` | Agentio control-plane replicas | `1` |
 | `agentio.agentiod.image.registry` | Agentio control-plane image registry; empty inherits `agentio.global.registry` | `""` |
 | `agentio.agentiod.image.repository` | Agentio control-plane image repository | `openkruise/agentiod` |
-| `agentio.agentiod.image.tag` | Agentio control-plane image tag | `0.2.0` |
+| `agentio.agentiod.image.tag` | Agentio control-plane image tag | `0.4.1` |
 | `agentio.agentiod.image.digest` | Optional digest override; takes precedence over tag | `""` |
 | `agentio.agentiod.resources` | Control-plane resource requests | `500m CPU, 512Mi` |
 | `agentio.epe.mode` | EPE deployment mode: disabled, managed, or external | `managed` |
 | `agentio.epe.image.registry` | EPE image registry; empty inherits `agentio.global.registry` | `""` |
 | `agentio.epe.image.repository` | EPE image repository | `openkruise/agentio-epe` |
-| `agentio.epe.image.tag` | EPE image tag | `0.2.0` |
+| `agentio.epe.image.tag` | EPE image tag | `0.4.1` |
 | `agentio.epe.image.digest` | Optional digest override; takes precedence over tag | `""` |
-| `agentio.egressGateway.mode` | Gateway mode: disabled, static, or gatewayAPI | `static` |
+| `agentio.egressGateway.enabled` | Deploy the Helm-managed Envoy gateway | `true` |
+| `agentio.agentiod.gatewayDeployer.enabled` | Enable Agentiod's Gateway API controller | `false` |
 | `agentio.egressGateway.image.registry` | Egress gateway proxy image registry; empty inherits `agentio.global.registry` | `""` |
-| `agentio.egressGateway.image.repository` | Egress gateway proxy image repository | `openkruise/proxyv2` |
-| `agentio.egressGateway.image.tag` | Egress gateway proxy image tag | `0.2.0` |
+| `agentio.egressGateway.image.repository` | Egress gateway proxy image repository | `openkruise/agentio-gateway` |
+| `agentio.egressGateway.image.tag` | Egress gateway proxy image tag | `0.4.1` |
 | `agentio.egressGateway.image.digest` | Optional digest override; takes precedence over tag | `""` |
+| `agentio.egressGateway.porter.image.repository` | Porter sidecar image repository | `openkruise/agentio-porter` |
+| `agentio.egressGateway.porter.image.tag` | Porter sidecar image tag | `0.4.1` |
 | `agentio.agentiod.config.values` | Raw overrides for the Agentio configuration | `{}` |
 
 The sandbox-manager integration intentionally excludes Agentio ambient mode and the Agentio sidecar injector. Kruise Agents injects the per-sandbox `traffic-proxy` from the `sandbox-injection-config` ConfigMap installed by the sandbox-controller chart.
 
-With `agentio.enabled=true`, a static egress gateway and managed EPE are enabled by default, and the default egress policy routes all external traffic through that gateway. Override `agentio.agentiod.config.values.egressPolicies` to change the route, or set it to `[]` to remove it. Set `agentio.egressGateway.mode=disabled` and `agentio.epe.mode=disabled` to disable these components. Existing `agentio-config-primary` overrides still take precedence.
+With `agentio.enabled=true`, a static egress gateway and managed EPE are enabled by default, and the default egress policy routes all external traffic through that gateway. Override `agentio.agentiod.config.values.egressPolicies` to change the route, or set it to `[]` to remove it. Set `agentio.egressGateway.enabled=false` and `agentio.epe.mode=disabled` to disable these components. Existing `agentio-config-primary` overrides still take precedence.
 
 Specify each parameter using the `--set key=value[,key=value]` argument. For example:
 
@@ -198,7 +202,7 @@ Images render as `<registry>/<repository>:<tag>` or, with a digest override, `<r
 
 The registry prefix is dropped when the first path segment of a repository already names a host (it contains a `.` or a `:`), so setting `controller.repository` to `myreg.io/openkruise/sandbox-manager` keeps working without also clearing `image.registry`.
 
-Agentio images use the fixed `0.2.0` tag by default; an optional `digest` overrides the tag.
+Agentio images default to the fixed `0.4.1` tag. An optional `digest` overrides the tag.
 
 ## TLS (cert-manager / trust-manager)
 
@@ -209,9 +213,25 @@ The switches are independent and can be adopted incrementally:
 - **`enableTLS=true`** provisions the ingress server certificate (`tls.ingressCertName`, wired into `ingress.certSecretName`). External client → ingress HTTPS is independent of the agent-runtime, so this is safe and effective today, even with a plaintext runtime.
 - **`tls.runtime.enabled=true`** additionally issues the manager and gateway runtime client certificates and activates `--runtime-client-cert-secret` plus the gateway enable-runtime-mtls/transport_socket. Those client paths fail against an agent-runtime that does not yet serve TLS — enable only once the agent-runtime image supports runtime TLS, and set it together with `tls.runtime.enabled` in the controller chart for the full runtime path.
 - **`tls.peer.enabled=true`** secures the manager↔gateway route-sync/gossip channel (peer mTLS plus optional memberlist gossip encryption via `tls.peer.keySecretName`). It is independent of the agent-runtime data path and safe to enable on its own, but requires manager/gateway images that include openkruise/agents#967: an older sandbox-manager crashes on the unknown `--peer-*` flags (the gateway merely ignores unknown `PEER_*` env). Verify the image before enabling.
-- **`tls.epe.enabled=true`** issues the EPE credential-provider client certificate. Requires `agentio.epe.mode=managed` with `agentio.epe.credentialProvider.mtls.source=files`; the certificate is written into the same files Secret EPE mounts with keys remapped to `client.crt`/`client.key`/`ca.crt`. Mesh workload certificates (egress gateway, traffic-proxy/ztunnel mTLS) are NOT issued here — agentiod/pilot issues them on demand as SPIFFE SVIDs.
+- **`tls.epe.enabled=true`** issues the EPE credential-provider client certificate. Use managed EPE and configure `agentio.epe.credentialProvider.mtls.source=secret`. cert-manager writes to the Secret specified by `mtls.secret.namespace` and `mtls.secret.name`, which EPE watches.
 - **`gateway.envoy.pluginConfig.enableJwtAuth=true`** (with `enableTLS`) turns on OIDC/JWT verification at the gateway. Requires `tls.oidc.discoveryUrl`; the verifier reads its CA from the `tls.oidc.caConfigMapName` ConfigMap through the API server, so that ConfigMap must exist in this namespace (the defaults point at the trust-manager Bundle created by the controller chart).
 
 ## Upgrading Agentio
 
-For upgrades from Agentio 0.1, migrate renamed values using the [Agentio integration guide](https://github.com/openkruise/agentio/blob/0.2.0/manifests/charts/OPENKRUISE.md#migrate-release-01-values). Upgrade the controller's traffic-proxy configuration together with the control plane and recreate workload Pods for the `agentio-ca-root-cert` trust bundle and `agentio-ca` token audience. The mesh-internal policy now defaults to `PEER_AWARE`.
+Upgrade the manager and controller releases together. Set `agentio.sandbox.enabled=true` in both releases for Sandbox discovery, registration, and policy support. Recreate existing Sandbox Pods to pick up the traffic-proxy runtime changes. For Agentio 0.1 overrides, follow the value migration in the [Agentio integration guide](https://github.com/openkruise/agentio/blob/0.4.1/manifests/charts/OPENKRUISE.md#migrate-release-01-values).
+
+Replace `agentio.egressGateway.mode` with the two gateway switches.
+
+| Previous mode | `agentio.egressGateway.enabled` | `agentio.agentiod.gatewayDeployer.enabled` |
+| ------------- | ------------------------------- | ------------------------------------------ |
+| `disabled` | `false` | `false` |
+| `static` | `true` | `false` |
+| `gatewayAPI` | `false` | `true` |
+
+To migrate an existing Gateway API installation, export any chart-owned Gateway before upgrading and manage it separately. The Gateway API controller requires the Gateway API CRDs and an existing gateway template ConfigMap. See the [Gateway API integration settings](https://github.com/openkruise/agentio/blob/0.4.1/manifests/charts/OPENKRUISE.md#configure-the-installation).
+
+Recreate an existing static gateway Deployment during a maintenance window if its selector includes `networking.agents.kruise.io/sandbox-egress`. Kubernetes Deployment selectors are immutable.
+
+For EPE credential-provider mTLS, replace `source: files` with `source: secret` and set `mtls.secret.namespace` and `mtls.secret.name` to the existing Secret. A namespaced Issuer must be in that namespace. Give the EPE ServiceAccount access to a Secret in another namespace as described in the [EPE configuration reference](https://github.com/openkruise/agentio/blob/0.4.1/docs/reference/epe-configuration.md).
+
+The chart retains the SecurityProfile and GlobalSecurityProfile schemas from the Kruise Agents charts. Policies that use the preview `proxy` action require an Agentio build that implements it.

@@ -105,6 +105,7 @@ All remaining parameters are optional. Sensible defaults apply and most installs
 | `tls.bundle.name` | trust-manager Bundle name | `sandbox-ca-bundle` |
 | `tls.bundle.configMapKey` | Key holding the CA in the distributed ConfigMap | `ca.crt` |
 | `tls.bundle.namespaceSelector` | Namespace selector limiting where the CA ConfigMap is written; empty selects every namespace | `{}` |
+| `agentio.sandbox.enabled` | Enable the Sandbox Manager and registration volume in the traffic proxy. Set this in the manager release too | `false` |
 | `agentio.trafficProxy.controlPlaneNamespace` | Namespace containing the Agentio control plane | `sandbox-system` |
 | `agentio.trafficProxy.controlPlaneService` | Agentio control-plane Service name | `agentiod` |
 | `agentio.trafficProxy.xdsAddress` | Explicit XDS address; generated from service and namespace when empty | `""` |
@@ -121,16 +122,19 @@ All remaining parameters are optional. Sensible defaults apply and most installs
 | `agentio.trafficProxy.excludeOutboundPorts` | Outbound ports excluded from capture | `""` |
 | `agentio.trafficProxy.enableFirewallRules` | Enable traffic-proxy firewall rules | `true` |
 | `agentio.trafficProxy.firewallBackend` | Firewall backend selection | `auto` |
+| `agentio.trafficProxy.nativeNftables` | Use native nftables rules in the proxy init container | `false` |
+| `agentio.trafficProxy.natOutputPriority` | Native nftables NAT output hook priority | `"-100"` |
+| `agentio.trafficProxy.rejectNonTCP` | Enable rejection of non-TCP traffic in proxy init rules | `false` |
 | `agentio.trafficProxy.imagePullPolicy` | Traffic-proxy image pull policy | `IfNotPresent` |
 | `agentio.trafficProxy.healthProbeRewrite` | Rewrite health probes for injected traffic proxies | `true` |
 | `agentio.trafficProxy.dnsCapture` | Enable DNS capture | `true` |
 | `agentio.trafficProxy.image.registry` | Injected ztunnel image registry; empty inherits `image.registry` | `""` |
 | `agentio.trafficProxy.image.repository` | Injected ztunnel image repository | `openkruise/ztunnel` |
-| `agentio.trafficProxy.image.tag` | Injected ztunnel image tag | `0.2.0` |
+| `agentio.trafficProxy.image.tag` | Injected ztunnel image tag | `0.4.1` |
 | `agentio.trafficProxy.image.digest` | Optional digest override; takes precedence over tag | `""` |
 | `agentio.trafficProxy.initImage.registry` | Injected iptables init image registry; empty inherits `image.registry` | `""` |
 | `agentio.trafficProxy.initImage.repository` | Injected iptables init image repository | `openkruise/proxy-init` |
-| `agentio.trafficProxy.initImage.tag` | Injected iptables init image tag | `0.2.0` |
+| `agentio.trafficProxy.initImage.tag` | Injected iptables init image tag | `0.4.1` |
 | `agentio.trafficProxy.initImage.digest` | Optional digest override; takes precedence over tag | `""` |
 | `agentio.trafficProxy.resources` | Injected ztunnel resources | `requests: 100m/64Mi, limits: 200m/128Mi` |
 | `agentio.trafficProxy.initResources` | Injected iptables init resources | `requests: 100m/128Mi, limits: 1/1Gi` |
@@ -143,9 +147,9 @@ The registry prefix is dropped when the first path segment of a repository alrea
 
 The `sandbox-injection-config` ConfigMap is installed in the sandbox-controller release namespace. `controlPlaneNamespace` is independent, so the injected traffic proxy can connect to Agentio running in another namespace.
 
-Agentio images use the fixed `0.2.0` tag by default; an optional `digest` overrides the tag.
+Agentio images default to the fixed `0.4.1` tag. An optional `digest` overrides the tag.
 
-Upgrade the traffic-proxy configuration together with the Agentio control plane and recreate workload Pods for the `agentio-ca-root-cert` trust bundle and `agentio-ca` token audience.
+Upgrade the traffic-proxy configuration together with the Agentio control plane. Set `agentio.sandbox.enabled=true` in both releases for Sandbox discovery and registration, then recreate existing Sandbox Pods to pick up the new runtime configuration.
 
 ## TLS Provisioning (cert-manager / trust-manager)
 
