@@ -54,6 +54,17 @@ spec:
             description: SessionServiceSpec describes a fixed-size collection of Session-capable
               Sandboxes.
             properties:
+              artifactsAcceleration:
+                description: |-
+                  ArtifactsAcceleration requests best-effort pre-warming of the build
+                  artifacts: a captured template restores without an image pull, so the
+                  accelerated payload is the artifact, not an image.
+                properties:
+                  enable:
+                    description: Enable turns best-effort artifacts acceleration on
+                      for the Build.
+                    type: boolean
+                type: object
               autoPausePolicy:
                 description: |-
                   AutoPausePolicy defines the pause/resume decision rules for sandboxes
@@ -252,26 +263,6 @@ spec:
                 description: BuildOptions stores the accepted build recipe; admission
                   freezes finalized Versions.
                 properties:
-                  checkpoint:
-                    description: Checkpoint captures the completed build as a restorable
-                      artifact.
-                    properties:
-                      enable:
-                        description: Enable turns artifact capture on for the Build.
-                        type: boolean
-                    type: object
-                  fromTemplate:
-                    description: FromTemplate names an existing logical Template used
-                      as the build base.
-                    type: string
-                  imageAcceleration:
-                    description: ImageAcceleration requests best-effort image pre-warming.
-                    properties:
-                      enable:
-                        description: Enable turns best-effort image acceleration on
-                          for the Build.
-                        type: boolean
-                    type: object
                   readyCommand:
                     description: ReadyCommand checks business process readiness before
                       capture.
@@ -397,6 +388,14 @@ spec:
                         rule: has(self.command) != has(self.copy)
                     type: array
                     x-kubernetes-list-type: atomic
+                type: object
+              checkpoint:
+                description: Checkpoint captures the completed build as a restorable
+                  artifact.
+                properties:
+                  enable:
+                    description: Enable turns artifact capture on for the Build.
+                    type: boolean
                 type: object
               lifecycle:
                 description: |-
@@ -803,15 +802,19 @@ spec:
                   affinity:
                     default: BestEffort
                     description: |-
-                      Affinity controls reuse of an existing Session binding. BestEffort may
-                      reallocate an unavailable target; Strict keeps an existing binding even
-                      when its target is unavailable. Deleting the Sandbox CR removes its bindings;
-                      later requests with that Session ID return 404. An absent or empty Session ID
-                      creates a new Session identity and binding.
+                      Affinity controls how existing Session bindings are handled. Both policies
+                      retain bindings when a Sandbox is temporarily NotReady. When a member
+                      drains or retires, BestEffort migrates its bindings to available targets.
+                      Strict retains them on the original member until expiry or explicit release.
+                      The retention finalizer preserves binding records during Sandbox deletion.
+                      An absent or empty Session ID creates a new Session identity and binding.
                     enum:
                     - BestEffort
                     - Strict
                     type: string
+                    x-kubernetes-validations:
+                    - message: affinity is immutable
+                      rule: self == oldSelf
                   expireAfterCreation:
                     description: |-
                       ExpireAfterCreation removes Session bindings after their fixed lifetime.

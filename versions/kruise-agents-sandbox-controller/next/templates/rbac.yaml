@@ -136,6 +136,12 @@ rules:
   - apiGroups:
       - agents.kruise.io
     resources:
+      - sandboxtemplates
+    verbs:
+      - patch
+  - apiGroups:
+      - agents.kruise.io
+    resources:
       - commits
       - poolautoscalers
       - sandboxes
@@ -155,6 +161,7 @@ rules:
       - commits/finalizers
       - sandboxes/finalizers
       - sandboxsets/finalizers
+      - sandboxtemplates/finalizers
       - sessionservices/finalizers
     verbs:
       - update
@@ -166,6 +173,7 @@ rules:
       - sandboxclaims/status
       - sandboxes/status
       - sandboxsets/status
+      - sandboxtemplates/status
       - sandboxupdateops/status
       - sessionservices/scale
       - sessionservices/status
