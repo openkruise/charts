@@ -189,7 +189,7 @@ agentio:
     controlPlaneNamespace: sandbox-system
     controlPlaneService: agentiod
     dnsCapture: true
-    enableFirewallRules: true
+    enableFirewallRules: false
     excludeInboundPorts: ""
     excludeOutboundIPRanges: ""
     excludeOutboundPorts: ""

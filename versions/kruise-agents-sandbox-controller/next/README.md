@@ -120,7 +120,7 @@ All remaining parameters are optional. Sensible defaults apply and most installs
 | `agentio.trafficProxy.excludeInboundPorts` | Inbound ports excluded from capture | `""` |
 | `agentio.trafficProxy.excludeOutboundIPRanges` | Outbound IP ranges excluded from capture | `""` |
 | `agentio.trafficProxy.excludeOutboundPorts` | Outbound ports excluded from capture | `""` |
-| `agentio.trafficProxy.enableFirewallRules` | Enable traffic-proxy firewall rules | `true` |
+| `agentio.trafficProxy.enableFirewallRules` | Run traffic-proxy as root with `NET_ADMIN` to enforce firewall rules for UDP and ICMP | `false` |
 | `agentio.trafficProxy.firewallBackend` | Firewall backend selection | `auto` |
 | `agentio.trafficProxy.nativeNftables` | Use native nftables rules in the proxy init container | `false` |
 | `agentio.trafficProxy.natOutputPriority` | Native nftables NAT output hook priority | `"-100"` |
