@@ -1,4 +1,4 @@
-# Kruise Rollout v0.6.2
+# Kruise Rollout chart v0.6.3
 
 ## Configuration
 
@@ -8,7 +8,7 @@ The following table lists the configurable parameters of the kruise chart and th
 |----------------------------------|-------------------------------------------------------------------|-------------------------------------|
 | `installation.namespace`         | Namespace for kruise-rollout operation installation               | `kruise-rollout`                    |
 | `installation.createNamespace`   | Whether to create the installation.namespace                      | `true`                              |
-| `rollout.fullname`               | Nick name for kruise-rollout deployment and other configurations  | `kruise-rollout-controller-manager` |
+| `rollout.fullname`               | Name of the manager Deployment and its ServiceAccount             | `kruise-rollout-controller-manager` |
 | `rollout.featureGates`           | Feature gates for kruise-rollout, empty string means all disabled | `AdvancedDeployment=true`           |
 | `rollout.healthBindPort`         | Port for checking health of kruise-rollout container              | `8081`                              |
 | `rollout.metricsBindAddr`        | Port of metrics served by kruise-rollout container                | `127.0.0.1:8080`                    |
@@ -25,7 +25,7 @@ The following table lists the configurable parameters of the kruise chart and th
 | `resources.requests.memory`      | Memory resource request of kruise-rollout container               | `256Mi`                             |
 | `replicaCount`                   | Replicas of kruise-rollout deployment                             | `2`                                 |
 | `service.port`                   | Port of webhook served by kruise-rollout webhook service          | `443`                               |
-| `serviceAccount.annotations`     | The annotations for serviceAccount of kruise-rollout              | ` `                                 |
+| `serviceAccount.annotations`     | Annotations on the manager ServiceAccount                         | `{}`                                |
 
 Specify each parameter using the `--set key=value[,key=value]` argument to `helm install`. For example,
 
