@@ -1,0 +1,5 @@
+rollout:
+  fullname: blue-manager
+serviceAccount:
+  annotations:
+    example.com/team: platform
