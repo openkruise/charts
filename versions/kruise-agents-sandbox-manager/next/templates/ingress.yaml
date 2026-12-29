@@ -23,6 +23,8 @@ spec:
         {{- end }}
       secretName: "{{ .Values.ingress.certSecretName }}"
   rules:
+    {{- /* Custom data-plane Services keep their existing backend port. */}}
+    {{- $dataplanePort := ternary .Values.gateway.service.port 7788 (eq .Values.ingress.dataplaneService "sandbox-gateway") }}
     {{- range $domains }}
     # Control Plane
     - host: 'api.{{ . }}'
@@ -43,7 +45,7 @@ spec:
               service:
                 name: {{ $.Values.ingress.dataplaneService }}
                 port:
-                  number: 7788
+                  number: {{ $dataplanePort }}
             path: /
             pathType: Prefix
     - host: '{{ . }}'
@@ -60,7 +62,7 @@ spec:
               service:
                 name: {{ $.Values.ingress.dataplaneService }}
                 port:
-                  number: 7788
+                  number: {{ $dataplanePort }}
             path: /
             pathType: Prefix
     {{- end }}
