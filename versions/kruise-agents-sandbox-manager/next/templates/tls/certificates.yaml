@@ -1,5 +1,6 @@
 {{- if .Values.enableTLS }}
 {{- $tls := .Values.tls }}
+{{- if ne .Values.ingress.enabled false }}
 {{- $domains := concat (list .Values.e2b.domain) (default (list) .Values.e2b.extraDomains) | compact | uniq }}
 # Ingress server certificate. Secret name matches ingress.certSecretName, which
 # the Ingress already references in its spec.tls block.
@@ -32,6 +33,7 @@ spec:
     name: {{ $tls.signingIssuerName }}
     kind: {{ $tls.signingIssuerKind }}
     group: cert-manager.io
+{{- end }}
 {{- if .Values.tls.runtime.enabled }}
 ---
 # Client certificate the sandbox-manager presents to a TLS-capable agent-runtime
