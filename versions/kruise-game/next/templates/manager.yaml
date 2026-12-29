@@ -62,6 +62,7 @@ spec:
             - --gameserver-workers={{ .Values.kruiseGame.gameserverWorkers }}
             - --gameserverset-workers={{ .Values.kruiseGame.gameserversetWorkers }}
             - --scale-server-bind-address=:{{ .Values.scale.service.targetPort }}
+            - --health-probe-bind-address=:{{ .Values.kruiseGame.healthBindPort }}
             {{- if .Values.prometheus.enabled }}
             - --metrics-bind-address=:{{ .Values.prometheus.monitorService.port }}
             {{- end }}
