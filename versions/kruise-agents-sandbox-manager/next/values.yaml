@@ -57,6 +57,8 @@ service:
   port: 7788
 
 ingress:
+  # Set to false when routing traffic outside this chart.
+  enabled: true
   className: ""
   annotations: { }
   certSecretName: sandbox-manager-tls
@@ -219,10 +221,9 @@ gateway:
     annotations: { }
     labels: { }
 
-# -- Master switch for cert-manager/trust-manager based TLS. When true, the
-# chart issues the ingress server certificate, the manager's runtime client
-# certificate, and the gateway's runtime mTLS client certificate, and turns on
-# runtime mTLS in the gateway envoy config. The shared root CA (Issuer and CA
+# -- Master switch for cert-manager/trust-manager based TLS. The Ingress
+# server certificate requires ingress.enabled. Runtime mTLS and peer mTLS
+# have their own switches below. The shared root CA (Issuer and CA
 # Certificate) is owned by the sandbox-controller chart and must be installed in
 # the same namespace; this chart only references the signing Issuer by name.
 enableTLS: false
@@ -239,15 +240,12 @@ tls:
   certDuration: 2160h
   certRenewBefore: 360h
   # -- Ingress server certificate. Its Secret name must match
-  # ingress.certSecretName so the Ingress spec.tls picks it up. Provisioned by
-  # enableTLS alone: external client -> ingress HTTPS is independent of the
-  # agent-runtime, so this is safe and effective today.
+  # ingress.certSecretName so the Ingress spec.tls picks it up. Requires
+  # enableTLS and ingress.enabled, independently of runtime mTLS.
   ingressCertName: sandbox-manager-ingress-cert
   # -- Runtime mTLS between the control plane (manager/gateway) and the sandbox
-  # agent-runtime. OFF by default. enableTLS alone only provisions the ingress
-  # certificate here (the shared CA and trust-manager Bundle live in the
-  # controller chart), all inert against a plaintext runtime. Turning this on
-  # additionally issues the manager/gateway runtime client certificates below AND
+  # agent-runtime. OFF by default. Independent of ingress.enabled.
+  # Turning this on issues the manager/gateway runtime client certificates and
   # activates --runtime-client-cert-secret plus the gateway enable-runtime-mtls /
   # transport_socket. Those client paths fail against an agent-runtime that does
   # not yet serve TLS, so enable only once the agent-runtime image supports

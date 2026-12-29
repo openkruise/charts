@@ -20,7 +20,8 @@ The following tables list the configurable parameters of the agents-sandbox-mana
 | `e2b.enableAuth` | Whether to enable E2B authentication | `true` |
 | `e2b.adminApiKey` | E2B admin API key (required) | `""` |
 | `service.port` | Envoy proxy service port | `7788` |
-| `ingress.className` | Ingress class name (required) | `""` |
+| `ingress.enabled` | Create the sandbox-manager Ingress | `true` |
+| `ingress.className` | Optional Ingress class name. Leave empty to omit `spec.ingressClassName` | `""` |
 | `ingress.annotations` | Ingress annotations | `{}` |
 | `prometheus.enabled` | Create a ServiceMonitor for manager and gateway metrics | `false` |
 | `gateway.replicaCount` | Number of sandbox-gateway replicas | `2` |
@@ -119,14 +120,14 @@ All remaining parameters are optional. Sensible defaults apply and most installs
 | `gateway.envoy.pluginConfig.trafficAccessTokenHeader` | Header carrying the traffic access token | `e2b-traffic-access-token` |
 | `gateway.envoy.pluginConfig.enableJwtAuth` | Enable OIDC/JWT verification; requires `tls.oidc.discoveryUrl` to be set | `false` |
 | `gateway.envoy.pluginConfig.wakeTimeoutSeconds` | Timeout waiting for a sleeping sandbox to wake | `60` |
-| `enableTLS` | Master switch for cert-manager/trust-manager TLS. Issues the ingress server certificate, the manager/gateway runtime client certificates, the peer certificates, and turns on runtime mTLS in the gateway envoy config. The shared root CA is owned by the sandbox-controller chart, which must be installed in the same namespace | `false` |
+| `enableTLS` | Master switch for cert-manager/trust-manager TLS. The server certificate requires Ingress. Runtime and peer mTLS have separate switches. The shared root CA is owned by the sandbox-controller chart, which must be installed in the same namespace | `false` |
 | `tls.signingIssuerName` | CA Issuer created by the sandbox-controller chart (same namespace); not created here | `sandbox-signing-issuer` |
 | `tls.signingIssuerKind` | Kind of the referenced issuer | `Issuer` |
 | `tls.caCommonName` | Ingress certificate common name; also the subject organization on issued certificates | `sandbox-ca` |
 | `tls.caOrganization` | Subject organization on issued certificates | `openkruise` |
 | `tls.certDuration` | Leaf certificate lifetime | `2160h` |
 | `tls.certRenewBefore` | Leaf certificate renewal window | `360h` |
-| `tls.ingressCertName` | Ingress server Certificate resource; its Secret name must match `ingress.certSecretName`. Provisioned by `enableTLS` alone and safe against a plaintext runtime | `sandbox-manager-ingress-cert` |
+| `tls.ingressCertName` | Ingress server Certificate resource; its Secret name must match `ingress.certSecretName`. Requires `enableTLS` and `ingress.enabled` | `sandbox-manager-ingress-cert` |
 | `tls.runtime.enabled` | Issue the manager/gateway runtime client certificates and activate `--runtime-client-cert-secret` plus the gateway enable-runtime-mtls/transport_socket. Fails against an agent-runtime that does not serve TLS; requires `enableTLS`; set together with the controller chart's `tls.runtime.enabled` | `false` |
 | `tls.managerRuntimeClientCertName` | Manager runtime client Certificate name | `sandbox-manager-runtime-client` |
 | `tls.managerRuntimeClientCertSecretName` | Manager runtime client certificate Secret name | `sandbox-manager-runtime-client-cert` |
@@ -192,6 +193,8 @@ helm install agents-sandbox-manager openkruise/kruise-agents-sandbox-manager -n 
   --set key=value...
 ```
 
+To manage routing yourself, pass `--set ingress.enabled=false` instead of setting an Ingress class. This skips the Ingress and its server certificate. The manager and gateway Services remain available. Route `api.<domain>` to `sandbox-manager:8080` and `*.<domain>` to the data plane (by default `sandbox-gateway:7788`). For the bare domain, route `/kruise/api` to the manager and other paths to the data plane.
+
 ## Image Registry
 
 Images render as `<registry>/<repository>:<tag>` or, with a digest override, `<registry>/<repository>@<digest>`. The `registry` defaults to the chart-wide `image.registry`. The Agentio images resolve their registry through a longer chain: their own `image.registry`, then `agentio.global.registry`, then `image.registry`.
@@ -206,7 +209,7 @@ All certificate issuance is gated by `enableTLS` (default `false`), which requir
 
 The switches are independent and can be adopted incrementally:
 
-- **`enableTLS=true`** provisions the ingress server certificate (`tls.ingressCertName`, wired into `ingress.certSecretName`). External client → ingress HTTPS is independent of the agent-runtime, so this is safe and effective today, even with a plaintext runtime.
+- **`enableTLS=true`** provisions the ingress server certificate when `ingress.enabled=true` (`tls.ingressCertName`, wired into `ingress.certSecretName`). External client → ingress HTTPS is independent of the agent-runtime, so this is safe and effective today, even with a plaintext runtime.
 - **`tls.runtime.enabled=true`** additionally issues the manager and gateway runtime client certificates and activates `--runtime-client-cert-secret` plus the gateway enable-runtime-mtls/transport_socket. Those client paths fail against an agent-runtime that does not yet serve TLS — enable only once the agent-runtime image supports runtime TLS, and set it together with `tls.runtime.enabled` in the controller chart for the full runtime path.
 - **`tls.peer.enabled=true`** secures the manager↔gateway route-sync/gossip channel (peer mTLS plus optional memberlist gossip encryption via `tls.peer.keySecretName`). It is independent of the agent-runtime data path and safe to enable on its own, but requires manager/gateway images that include openkruise/agents#967: an older sandbox-manager crashes on the unknown `--peer-*` flags (the gateway merely ignores unknown `PEER_*` env). Verify the image before enabling.
 - **`tls.epe.enabled=true`** issues the EPE credential-provider client certificate. Requires `agentio.epe.mode=managed` with `agentio.epe.credentialProvider.mtls.source=files`; the certificate is written into the same files Secret EPE mounts with keys remapped to `client.crt`/`client.key`/`ca.crt`. Mesh workload certificates (egress gateway, traffic-proxy/ztunnel mTLS) are NOT issued here — agentiod/pilot issues them on demand as SPIFFE SVIDs.

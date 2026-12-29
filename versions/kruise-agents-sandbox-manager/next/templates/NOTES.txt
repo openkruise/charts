@@ -18,10 +18,14 @@ This version supports the sandbox protocols as follows:
 
 For E2B Users:
 1. Use {{ .Values.e2b.domain }} as E2B_DOMAIN in your agents
-2. Make sure DNS record *.{{ .Values.e2b.domain }} is resolved to your ingress endpoint(s), you can view them with command:
+{{- if ne .Values.ingress.enabled false }}
+2. Point *.{{ .Values.e2b.domain }} at the Ingress endpoint. Look up its address with:
     ```
-    kubectl get ingress sandbox-manager -n {{ .Release.Namespace }} -o jsonpath='{range .status.loadBalancer.ingress[*]}{.hostname}{.ip}{"\n"}{end}'
+    kubectl get ingress {{ include "sandbox-manager.fullname" . }} -n {{ .Release.Namespace }} -o jsonpath='{range .status.loadBalancer.ingress[*]}{.hostname}{.ip}{"\n"}{end}'
     ```
+{{- else }}
+2. Configure your own routing for api.{{ .Values.e2b.domain }} and *.{{ .Values.e2b.domain }} before creating an API key.
+{{- end }}
 3. Create a regular API key by calling the manager API with the admin key. The admin key
    is set via e2b.adminApiKey and stored as E2B_ADMIN_KEY in the
    {{ include "sandbox-manager.fullname" . }}-runtime-config Secret. The plaintext key is
