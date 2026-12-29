@@ -8,4 +8,5 @@ sources:
   - https://github.com/openkruise/kruise-game
 annotations:
   artifacthub.io/changes: |
+    - "[Fixed]: use kruiseGame.healthBindPort for the manager health listener and both probes"
     - "[Changed]: https://github.com/openkruise/kruise-game/blob/master/CHANGELOG.md"
