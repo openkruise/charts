@@ -55,7 +55,7 @@ All remaining parameters are optional. Sensible defaults apply and most installs
 | `quota.redis.username` | Redis username (rendered into the manager Secret) | `""` |
 | `quota.redis.password` | Redis password (rendered into the manager Secret) | `""` |
 | `service.type` | sandbox-manager service type | `ClusterIP` |
-| `ingress.dataplaneService` | Dataplane backend service name for Ingress | `sandbox-gateway` |
+| `ingress.dataplaneService` | Data-plane backend Service for Ingress. The chart-managed `sandbox-gateway` uses `gateway.service.port`. Other Service names use port `7788`. | `sandbox-gateway` |
 | `ingress.certSecretName` | Ingress TLS certificate Secret name | `sandbox-manager-tls` |
 | `nameOverride` | Override Chart name | `""` |
 | `fullnameOverride` | Override full name | `""` |
