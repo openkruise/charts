@@ -24,4 +24,5 @@ annotations:
     - "[Added]: make the sandboxupdateops, poolautoscaler and commit reconciler worker counts configurable"
     - "[Added]: pass controller feature gates through the configurable --feature-gates argument"
     - "[Added]: resolve every image in the chart from the chart-wide image.registry plus each image's repository and tag"
+    - "[Fixed]: allow the controller to delete old SessionService ControllerRevisions"
     - "[Changed]: https://github.com/openkruise/agents/blob/master/CHANGELOG.md"
