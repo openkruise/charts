@@ -51,10 +51,6 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 component: {{ include "sandbox-manager.name" . }}
 {{- end }}
 
-{{- define "sandbox-manager.peerLabels" -}}
-agents.kruise.io/sandbox-manager-peer-finder: {{ .Release.Name }}
-{{- end }}
-
 {{/*
 Create the name of the service account to use
 */}}

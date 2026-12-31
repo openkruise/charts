@@ -24,3 +24,6 @@ The agents-sandbox-controller has been installed successfully!
    kubectl port-forward -n {{ include "sandbox-controller.namespace" . }} pod/<pod-name> 8081:8081
    curl http://localhost:8081/healthz
    curl http://localhost:8081/readyz
+
+Sandbox API is available at sandbox-api:8080 in {{ include "sandbox-controller.namespace" . }}.
+Install the sandbox-manager chart in this namespace to expose the API and Sandbox Gateway.

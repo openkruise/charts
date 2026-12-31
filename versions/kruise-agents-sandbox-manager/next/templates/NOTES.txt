@@ -18,17 +18,18 @@ This version supports the sandbox protocols as follows:
 
 For E2B Users:
 1. Use {{ .Values.e2b.domain }} as E2B_DOMAIN in your agents
-2. Make sure DNS record *.{{ .Values.e2b.domain }} is resolved to your ingress endpoint(s), you can view them with command:
+2. Point {{ .Values.e2b.domain }} and *.{{ .Values.e2b.domain }} at the
+   Ingress and configure a trusted TLS certificate for HTTPS. Find the Ingress address with:
     ```
-    kubectl get ingress sandbox-manager -n {{ .Release.Namespace }} -o jsonpath='{range .status.loadBalancer.ingress[*]}{.hostname}{.ip}{"\n"}{end}'
+    kubectl get ingress {{ include "sandbox-manager.fullname" . }} -n {{ .Release.Namespace }} -o jsonpath='{range .status.loadBalancer.ingress[*]}{.hostname}{.ip}{"\n"}{end}'
     ```
-3. Create a regular API key by calling the manager API with the admin key. The admin key
-   is set via e2b.adminApiKey and stored as E2B_ADMIN_KEY in the
-   {{ include "sandbox-manager.fullname" . }}-runtime-config Secret. The plaintext key is
+3. Create a regular API key by calling the Sandbox API with the admin key. Set
+   sandboxAPI.e2b.adminApiKey in the controller chart to populate the
+   sandbox-api-runtime-config Secret. The plaintext key is
    returned only once, so persist it. Pass an optional "teamName" in the body to scope the
    key to a team (that team's Namespace must already exist):
     ```
-    export E2B_API_KEY=$(kubectl get secret {{ include "sandbox-manager.fullname" . }}-runtime-config \
+    export E2B_API_KEY=$(kubectl get secret sandbox-api-runtime-config \
           -n {{ .Release.Namespace }} -o jsonpath='{.data.E2B_ADMIN_KEY}' | base64 -d)
     curl -sS -X POST \
           -H "X-API-KEY: ${E2B_API_KEY}" \

@@ -1,0 +1,28 @@
+{{- if and .Values.enableTLS .Values.tls.runtime.enabled }}
+{{- $ns := include "sandbox-controller.namespace" . }}
+{{- $tls := .Values.tls }}
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $tls.apiRuntimeClientCertName }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "sandbox-api.selectorLabels" . | nindent 4 }}
+spec:
+  secretName: {{ $tls.apiRuntimeClientCertSecretName }}
+  duration: {{ $tls.certDuration | quote }}
+  renewBefore: {{ $tls.certRenewBefore | quote }}
+  commonName: {{ $tls.apiRuntimeClientCommonName }}
+  subject:
+    organizations:
+      - {{ $tls.caOrganization }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  usages:
+    - client auth
+  issuerRef:
+    name: {{ $tls.signingIssuerName }}
+    kind: {{ $tls.signingIssuerKind }}
+    group: cert-manager.io
+{{- end }}

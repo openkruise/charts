@@ -1,0 +1,58 @@
+{{- if and .Values.enableTLS .Values.tls.peer.enabled }}
+{{- $ns := include "sandbox-controller.namespace" . }}
+{{- $tls := .Values.tls }}
+{{- $peer := $tls.peer }}
+# The API and Gateway share the peer server certificate and use separate client identities.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $peer.serverCertName }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "sandbox-api.selectorLabels" . | nindent 4 }}
+spec:
+  secretName: {{ $peer.serverCertSecretName }}
+  duration: {{ $tls.certDuration | quote }}
+  renewBefore: {{ $tls.certRenewBefore | quote }}
+  commonName: {{ $tls.agentRuntimeServerSAN | quote }}
+  dnsNames:
+    - {{ $tls.agentRuntimeServerSAN | quote }}
+  subject:
+    organizations:
+      - {{ $tls.caOrganization }}
+  isCA: false
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  usages:
+    - server auth
+  issuerRef:
+    name: {{ $tls.signingIssuerName }}
+    kind: {{ $tls.signingIssuerKind }}
+    group: cert-manager.io
+---
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: {{ $peer.apiClientCertName }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "sandbox-api.selectorLabels" . | nindent 4 }}
+spec:
+  secretName: {{ $peer.apiClientCertSecretName }}
+  duration: {{ $tls.certDuration | quote }}
+  renewBefore: {{ $tls.certRenewBefore | quote }}
+  commonName: {{ $peer.apiClientCommonName | quote }}
+  subject:
+    organizations:
+      - {{ $tls.caOrganization }}
+  privateKey:
+    algorithm: ECDSA
+    size: 256
+  usages:
+    - client auth
+  issuerRef:
+    name: {{ $tls.signingIssuerName }}
+    kind: {{ $tls.signingIssuerKind }}
+    group: cert-manager.io
+{{- end }}

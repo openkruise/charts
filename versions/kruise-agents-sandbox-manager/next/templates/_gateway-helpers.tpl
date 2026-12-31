@@ -79,8 +79,7 @@ static_resources:
                     - name: backend
                       domains: ["*"]
                       routes:
-                        # The manager route is only required by this repository's E2E setup.
-                        # Production deployments route only sandbox traffic through the gateway.
+                        # Forward direct Gateway requests for the control API.
                         - match:
                             prefix: "/kruise/api"
                           route:
@@ -216,7 +215,7 @@ static_resources:
               - endpoint:
                   address:
                     socket_address:
-                      address: sandbox-manager.{{ .Release.Namespace }}.svc.cluster.local
+                      address: sandbox-api.{{ .Release.Namespace }}.svc.cluster.local
                       port_value: 8080
     {{- if .Values.gateway.envoy.prometheus.enabled }}
     - name: admin_cluster

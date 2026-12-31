@@ -1,60 +1,14 @@
 # This is a YAML-formatted file.
 # Declare variables to be passed into your templates.
 
-replicaCount: 2
-
-# Registry prepended to every image configured in this chart. Each component
-# keeps its own repository/tag keys (controller, proxy, gateway, agentio); an
-# image that sets its own registry overrides this one, and an empty registry
-# inherits it. The prefix is skipped for a repository whose first path segment
-# already names a host, so myreg.io/openkruise/sandbox-manager still works.
+# Registry prepended to every image in this chart. A fully qualified image
+# repository keeps its own registry.
 image:
   registry: docker.io
 
 e2b:
   domain: "your.domain.com"
   extraDomains: []
-  enableAuth: true
-  adminApiKey: ""
-  maxTimeout: 2592000
-  keyStorage:
-    # "secret" stores E2B API keys in the e2b-key-store Secret. "mysql" is also
-    # supported, but requires a non-empty dsn and hashPepper: the manager
-    # validates them at startup and exits if either is blank.
-    mode: secret
-    mysql:
-      dsn: ""
-      hashPepper: ""
-
-quota:
-  enabled: false
-  redis:
-    addr: ""
-    db: 0
-    username: ""
-    password: ""
-
-controller:
-  repository: openkruise/sandbox-manager
-  tag: v0.6.0
-  pullPolicy: IfNotPresent
-  logLevel: 5
-  infra: sandbox-cr
-  resources:
-    cpu: "2"
-    memory: 4Gi
-  hostNetwork: false
-  maxClaimWorkers: 100
-  maxCreateQPS: 200
-  extProcMaxConcurrency: 10000
-  # enableShortSandboxId turns on short, human-friendly sandbox identifiers.
-  # shortSandboxIdPrefix is optional and only applied when non-empty.
-  enableShortSandboxId: true
-  shortSandboxIdPrefix: ""
-
-service:
-  type: ClusterIP
-  port: 7788
 
 ingress:
   className: ""
@@ -70,47 +24,8 @@ nameOverride: ""
 fullnameOverride: ""
 
 serviceAccount:
-  automount: true
   annotations: { }
   name: ""
-
-podAnnotations: { }
-podLabels: { }
-
-podSecurityContext:
-  fsGroup: 2000
-  seccompProfile:
-    type: RuntimeDefault
-
-securityContext:
-  capabilities:
-    drop:
-      - ALL
-    add:
-      - NET_BIND_SERVICE
-  readOnlyRootFilesystem: true
-  allowPrivilegeEscalation: false
-  runAsNonRoot: true
-  runAsUser: 65532
-
-nodeSelector: { }
-
-tolerations: [ ]
-
-affinity:
-  podAntiAffinity:
-    preferredDuringSchedulingIgnoredDuringExecution:
-      - weight: 100
-        podAffinityTerm:
-          labelSelector:
-            matchLabels:
-              app.kubernetes.io/name: agents-sandbox-manager
-              app.kubernetes.io/instance: agents-sandbox-manager
-              component: agents-sandbox-manager
-          topologyKey: kubernetes.io/hostname
-
-gracefulShutdown:
-  preStopSleepSeconds: 0
 
 gateway:
   replicaCount: 2
@@ -220,11 +135,9 @@ gateway:
     labels: { }
 
 # -- Master switch for cert-manager/trust-manager based TLS. When true, the
-# chart issues the ingress server certificate, the manager's runtime client
-# certificate, and the gateway's runtime mTLS client certificate, and turns on
-# runtime mTLS in the gateway envoy config. The shared root CA (Issuer and CA
-# Certificate) is owned by the sandbox-controller chart and must be installed in
-# the same namespace; this chart only references the signing Issuer by name.
+# chart issues the ingress server certificate and optional Gateway client
+# certificates. The sandbox-controller chart provides the signing Issuer
+# in the same namespace.
 enableTLS: false
 
 tls:
@@ -243,22 +156,10 @@ tls:
   # enableTLS alone: external client -> ingress HTTPS is independent of the
   # agent-runtime, so this is safe and effective today.
   ingressCertName: sandbox-manager-ingress-cert
-  # -- Runtime mTLS between the control plane (manager/gateway) and the sandbox
-  # agent-runtime. OFF by default. enableTLS alone only provisions the ingress
-  # certificate here (the shared CA and trust-manager Bundle live in the
-  # controller chart), all inert against a plaintext runtime. Turning this on
-  # additionally issues the manager/gateway runtime client certificates below AND
-  # activates --runtime-client-cert-secret plus the gateway enable-runtime-mtls /
-  # transport_socket. Those client paths fail against an agent-runtime that does
-  # not yet serve TLS, so enable only once the agent-runtime image supports
-  # runtime TLS. Requires enableTLS. Mirrors the controller chart's
-  # tls.runtime.enabled; both must be set together for the full runtime path.
+  # -- Runtime mTLS from the Gateway to agent-runtime. Requires enableTLS
+  # and tls.runtime.enabled in the controller chart.
   runtime:
     enabled: false
-  # -- Client certificate the manager presents to a TLS-capable agent-runtime.
-  managerRuntimeClientCertName: sandbox-manager-runtime-client
-  managerRuntimeClientCertSecretName: sandbox-manager-runtime-client-cert
-  managerRuntimeClientCommonName: system:sandbox-manager
   # -- Client certificate the gateway (envoy) presents when originating runtime
   # mTLS to the sandbox agent-runtime.
   gatewayRuntimeClientCertName: sandbox-gateway-runtime-client
@@ -271,35 +172,19 @@ tls:
   # this as SNI and validates it via auto_sni_san_validation. Must match the
   # controller chart's tls.agentRuntimeServerSAN.
   agentRuntimeServerSAN: agentruntime.sandbox.agents.kruise.io
-  # -- Peer mTLS + memberlist gossip encryption for the Manager<->Gateway
-  # control-plane cluster (openkruise/agents#967). This secures the route-sync /
-  # gossip channel BETWEEN control-plane instances; it is independent of the
-  # agent-runtime data path and safe to enable on its own. Requires enableTLS
-  # (it reuses the shared CA and the tls.agentRuntimeServerSAN name).
-  # IMPORTANT: requires manager/gateway images that include #967, which landed
-  # after v0.6.0-alpha3, so older images lack it: an older sandbox-manager
-  # crashes on the unknown --peer-* flags (the gateway merely ignores unknown
-  # PEER_* env). Verify the image before enabling. cert-manager issues the peer
-  # certificates below, but the memberlist key Secret (keySecretName) must be
-  # created out-of-band because cert-manager does not issue raw symmetric keys.
+  # -- Peer mTLS for route sync between Gateway and Sandbox API. Enable
+  # tls.peer.enabled in both charts.
   peer:
     enabled: false
-    # -- Peer TLS server certificate, shared by the manager and the gateway. Its
-    # SAN must be the fixed name the peer verifier expects
-    # (tls.agentRuntimeServerSAN) and it carries server auth only.
-    serverCertName: sandbox-peer-server
+    # -- Shared server certificate Secret issued by the controller chart.
     serverCertSecretName: sandbox-peer-server-cert
-    # -- Per-component peer TLS client certificates (client auth only). Each CN is
-    # what an optional allowedClientCNs allow-list matches against.
-    managerClientCertName: sandbox-peer-manager-client
-    managerClientCertSecretName: sandbox-peer-manager-client-cert
-    managerClientCommonName: system:sandbox-manager
+    # -- Gateway peer TLS client certificate and identity.
     gatewayClientCertName: sandbox-peer-gateway-client
     gatewayClientCertSecretName: sandbox-peer-gateway-client-cert
     gatewayClientCommonName: system:sandbox-gateway
     # -- Optional memberlist gossip encryption: name of an existing Secret whose
     # data key "key" holds exactly 32 bytes. Empty disables gossip encryption
-    # (peer TLS still applies). Both manager and gateway must reference the same
+    # (peer TLS still applies). Both Sandbox API and Gateway must reference the same
     # Secret. cert-manager cannot create it; provide it out-of-band.
     keySecretName: ""
     # -- Optional comma-separated inbound client-identity allow-list matched
