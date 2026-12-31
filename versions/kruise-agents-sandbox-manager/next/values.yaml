@@ -112,6 +112,25 @@ affinity:
 gracefulShutdown:
   preStopSleepSeconds: 0
 
+# Opt-in agent-identity-provider: the AgentIdentity, CredentialProvider and
+# ExchangePrincipalToken controllers (config/agent-identity-provider). Token
+# issuance and credential storage stay off until the commented flags in the
+# Deployment template are supplied with key material.
+agentIdentityProvider:
+  enabled: false
+  replicaCount: 1
+  image:
+    repository: openkruise/agent-identity-provider
+    pullPolicy: IfNotPresent
+    tag: "latest"
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
 gateway:
   replicaCount: 2
   image:

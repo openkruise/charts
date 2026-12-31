@@ -34,9 +34,10 @@ spec:
       {{- end }}
       hostNetwork: {{ .Values.controller.hostNetwork | default false }}
       dnsPolicy: ClusterFirst
-      {{- if gt (int .Values.gracefulShutdown.preStopSleepSeconds) 0 }}
-      terminationGracePeriodSeconds: {{ add (int .Values.gracefulShutdown.preStopSleepSeconds) 30 }}
-      {{- end }}
+      # 150s covers the expected time for requests and detached tasks to
+      # finish plus cleanup without preStop (config/sandbox-manager); the
+      # optional preStop sleep is additive.
+      terminationGracePeriodSeconds: {{ add (int .Values.gracefulShutdown.preStopSleepSeconds) 150 }}
       containers:
         - name: controller
           {{- with .Values.securityContext }}
@@ -106,8 +107,9 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
           startupProbe:
-            tcpSocket:
-              port: 7789
+            httpGet:
+              path: /health
+              port: 8080
             initialDelaySeconds: 10
             periodSeconds: 10
             failureThreshold: 30

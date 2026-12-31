@@ -50,6 +50,17 @@ spec:
           spec:
             description: spec defines the desired state of SandboxTemplate.
             properties:
+              artifactsAcceleration:
+                description: |-
+                  ArtifactsAcceleration requests best-effort pre-warming of the build
+                  artifacts: a captured template restores without an image pull, so the
+                  accelerated payload is the artifact, not an image.
+                properties:
+                  enable:
+                    description: Enable turns best-effort artifacts acceleration on
+                      for the Build.
+                    type: boolean
+                type: object
               autoPausePolicy:
                 description: |-
                   AutoPausePolicy defines the pause/resume decision rules for sandboxes
@@ -248,26 +259,6 @@ spec:
                 description: BuildOptions stores the accepted build recipe; admission
                   freezes finalized Versions.
                 properties:
-                  checkpoint:
-                    description: Checkpoint captures the completed build as a restorable
-                      artifact.
-                    properties:
-                      enable:
-                        description: Enable turns artifact capture on for the Build.
-                        type: boolean
-                    type: object
-                  fromTemplate:
-                    description: FromTemplate names an existing logical Template used
-                      as the build base.
-                    type: string
-                  imageAcceleration:
-                    description: ImageAcceleration requests best-effort image pre-warming.
-                    properties:
-                      enable:
-                        description: Enable turns best-effort image acceleration on
-                          for the Build.
-                        type: boolean
-                    type: object
                   readyCommand:
                     description: ReadyCommand checks business process readiness before
                       capture.
@@ -393,6 +384,14 @@ spec:
                         rule: has(self.command) != has(self.copy)
                     type: array
                     x-kubernetes-list-type: atomic
+                type: object
+              checkpoint:
+                description: Checkpoint captures the completed build as a restorable
+                  artifact.
+                properties:
+                  enable:
+                    description: Enable turns artifact capture on for the Build.
+                    type: boolean
                 type: object
               lifecycle:
                 description: |-
@@ -561,8 +560,12 @@ spec:
                     enum:
                     - Stop
                     - Hibernate
+                    - Reclaim
                     type: string
                 type: object
+                x-kubernetes-validations:
+                - message: hibernateStrategy is not valid with pauseStrategy.type=Reclaim
+                  rule: '!has(self.type) || self.type != ''Reclaim'' || !has(self.hibernateStrategy)'
               persistentContents:
                 description: 'PersistentContents indicates resume pod with persistent
                   content, Enum: ip, memory, filesystem'
@@ -787,9 +790,7 @@ spec:
                 - Deferred
                 type: string
               template:
-                description: |-
-                  Template describes the pods that will be created.
-                  Template is mutual exclusive with TemplateRef
+                description: Template describes the pods that will be created.
                 x-kubernetes-preserve-unknown-fields: true
               volumeClaimTemplates:
                 description: VolumeClaimTemplates is a list of PVC templates to create
@@ -900,6 +901,7 @@ spec:
                 description: Phase is the overall Template Build lifecycle phase.
                 enum:
                 - Pending
+                - Initializing
                 - Building
                 - Ready
                 - Failed
