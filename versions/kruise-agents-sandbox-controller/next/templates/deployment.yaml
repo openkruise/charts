@@ -46,6 +46,7 @@ spec:
             - --commit-workers={{ .Values.controller.workers.commitWorkers }}
             - --client-qps={{ .Values.controller.clientQPS }}
             - --client-burst={{ .Values.controller.clientBurst }}
+            - --sandboxtemplate-placeholder-image=nginx:alpine
             {{- if .Values.controller.featureGates }}
             - --feature-gates={{ .Values.controller.featureGates }}
             {{- end }}

@@ -68,8 +68,10 @@ rules:
       - ""
     resources:
       - configmaps
+      - endpoints
       - nodes
       - persistentvolumes
+      - secrets
     verbs:
       - get
       - list
@@ -98,19 +100,13 @@ rules:
   - apiGroups:
       - ""
     resources:
+      - pods/ephemeralcontainers
       - pods/resize
       - pods/status
     verbs:
       - get
       - patch
       - update
-  - apiGroups:
-      - ""
-    resources:
-      - secrets
-    verbs:
-      - get
-      - list
   - apiGroups:
       - admissionregistration.k8s.io
     resources:
@@ -126,7 +122,6 @@ rules:
       - agents.kruise.io
     resources:
       - checkpoints
-      - sandboxtemplates
     verbs:
       - create
       - delete
@@ -155,6 +150,7 @@ rules:
       - commits/finalizers
       - sandboxes/finalizers
       - sandboxsets/finalizers
+      - sandboxtemplates/finalizers
       - sessionservices/finalizers
     verbs:
       - update
@@ -166,6 +162,7 @@ rules:
       - sandboxclaims/status
       - sandboxes/status
       - sandboxsets/status
+      - sandboxtemplates/status
       - sandboxupdateops/status
       - sessionservices/scale
       - sessionservices/status
@@ -178,6 +175,17 @@ rules:
     resources:
       - sandboxclaims
     verbs:
+      - delete
+      - get
+      - list
+      - patch
+      - watch
+  - apiGroups:
+      - agents.kruise.io
+    resources:
+      - sandboxtemplates
+    verbs:
+      - create
       - delete
       - get
       - list
@@ -206,7 +214,16 @@ rules:
       - controllerrevisions
     verbs:
       - create
+      - delete
       - get
+      - list
+      - watch
+  - apiGroups:
+      - apps.kruise.io
+    resources:
+      - imagepulljobs
+    verbs:
+      - create
       - list
       - watch
   - apiGroups:
@@ -228,6 +245,14 @@ rules:
     verbs:
       - create
       - delete
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - discovery.k8s.io
+    resources:
+      - endpointslices
+    verbs:
       - get
       - list
       - watch

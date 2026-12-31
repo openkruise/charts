@@ -88,6 +88,21 @@ spec:
                 description: CheckpointLocation describes where the checkpoint artifacts
                   are stored.
                 properties:
+                  nodeLocal:
+                    description: |-
+                      NodeLocal locates checkpoint artifacts on the local disk of a single node.
+                      Such a checkpoint can only be restored on that node.
+                    properties:
+                      path:
+                        description: |-
+                          Path locates the artifacts relative to the checkpoint root the node
+                          daemon is configured with; it is not an absolute host path. The daemon
+                          resolves it against its own root, and rejects a path that escapes it.
+                        minLength: 1
+                        type: string
+                    required:
+                    - path
+                    type: object
                   remote:
                     description: Remote locates checkpoint artifacts in remote storage.
                     properties:
@@ -107,6 +122,7 @@ spec:
                     description: Type identifies the checkpoint storage backend.
                     enum:
                     - Remote
+                    - NodeLocal
                     type: string
                 required:
                 - type
@@ -114,6 +130,12 @@ spec:
                 x-kubernetes-validations:
                 - message: remote must be set when type is Remote
                   rule: self.type != 'Remote' || has(self.remote)
+                - message: nodeLocal must be set when type is NodeLocal
+                  rule: self.type != 'NodeLocal' || has(self.nodeLocal)
+                - message: remote may only be set when type is Remote
+                  rule: self.type == 'Remote' || !has(self.remote)
+                - message: nodeLocal may only be set when type is NodeLocal
+                  rule: self.type == 'NodeLocal' || !has(self.nodeLocal)
               completionTime:
                 description: CompletionTime is checkpoint completed time, and phase
                   is Succeeded or Failed.
@@ -180,6 +202,12 @@ spec:
               message:
                 description: message
                 type: string
+              nodeName:
+                description: |-
+                  NodeName is the node that ran the dump and holds the artifacts. It is
+                  recorded for every backend, so a shared-storage checkpoint still says
+                  which node produced it after its location is republished as Remote.
+                type: string
               observedGeneration:
                 description: |-
                   observedGeneration is the most recent generation observed for this Checkpoint. It corresponds to the
@@ -194,6 +222,22 @@ spec:
                   PodTemplateDelta stores a Strategic Merge Patch that captures the delta between
                   the running Pod at pause time and the base Pod generated from sandbox.spec.template
                 x-kubernetes-preserve-unknown-fields: true
+              sandboxTemplateDelta:
+                description: |-
+                  SandboxTemplateDelta stores configuration differences between the source Sandbox
+                  and the fixed SandboxTemplate. It is applied only when SandboxClaim constructs
+                  a new Sandbox CR, not during normal resume.
+                x-kubernetes-preserve-unknown-fields: true
+              sandboxTemplateName:
+                description: SandboxTemplateName and SandboxTemplateUID identify the
+                  fixed recovery template for this snapshot.
+                type: string
+              sandboxTemplateUID:
+                description: |-
+                  UID is a type that holds unique ID values, including UUIDs.  Because we
+                  don't ONLY use UUIDs, this is an alias to string.  Being a type captures
+                  intent and helps make sure that UIDs and names do not get conflated.
+                type: string
             type: object
         required:
         - spec
