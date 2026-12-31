@@ -1,0 +1,15 @@
+{{- if and .Values.sandboxAPI.e2b.enableAuth (eq .Values.sandboxAPI.e2b.keyStorage.mode "secret") }}
+{{- $ns := include "sandbox-controller.namespace" . }}
+{{- $existing := lookup "v1" "Secret" $ns "e2b-key-store" }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: e2b-key-store
+  namespace: {{ $ns }}
+  annotations:
+    "helm.sh/resource-policy": "keep"
+  labels:
+    {{- include "sandbox-api.selectorLabels" . | nindent 4 }}
+type: Opaque
+data: {{ if $existing }}{{ toJson $existing.data }}{{ else }}{}{{ end }}
+{{- end }}

@@ -15,14 +15,38 @@
 >
 > Disable server-side apply when using Helm. Do **not** pass `--server-side` to
 > `helm install` / `helm upgrade` (Helm 3 uses client-side apply by default). If
-> you use Helm 4 or another tool that applies with SSA by default, turn SSA off:
->
-> ```bash
-> helm upgrade --install agents-sandbox-controller next \
->   -n sandbox-system \
->   --set image.registry=<your-registry>
->   # do NOT add --server-side
-> ```
+> you use Helm 4 or another tool that applies with SSA by default, turn SSA off.
+
+This chart installs the Sandbox Controller and Sandbox API. Set
+`SANDBOX_ADMIN_API_KEY` to your admin key. To expose the API and Gateway for
+SDK access, install both charts from the repository root and replace the
+example domain and Ingress class with your cluster values. The commands use Helm 4.
+With Helm 3, omit `--server-side=false`.
+
+```bash
+helm install agents-sandbox-controller ./versions/kruise-agents-sandbox-controller/next \
+  -n sandbox-system --create-namespace --server-side=false --wait \
+  --set-string sandboxAPI.e2b.adminApiKey="$SANDBOX_ADMIN_API_KEY"
+
+helm install agents-sandbox-manager ./versions/kruise-agents-sandbox-manager/next \
+  -n sandbox-system --wait \
+  --set e2b.domain=sandbox.example.com \
+  --set ingress.className=nginx
+```
+
+Use the same namespace for both charts. For a custom namespace, pass it to
+both `-n` options and set the controller chart's `namespace.name` to that value.
+The Sandbox API Service is `sandbox-api:8080` in that namespace.
+
+Point the API host, base domain and wildcard DNS records at the Ingress.
+For HTTPS SDK access, provide an Ingress TLS Secret with a certificate trusted
+by the SDK client and covering those hostnames. The example uses the
+`sandbox-manager-tls` Secret in the same namespace. Set `ingress.certSecretName`
+on the Manager chart to use a different name, or follow its
+[TLS setup](../../kruise-agents-sandbox-manager/next/README.md#tls-cert-manager--trust-manager)
+to issue a certificate.
+
+The controller chart installs the `TrafficPolicy` CRD before the API starts.
 
 ## Configuration Parameters
 
@@ -47,6 +71,33 @@ The following tables list the configurable parameters of the agents-sandbox-cont
 | `metrics.port` | Metrics service port (HTTPS with authn/authz delegation to kube-apiserver) | `8443` |
 | `healthProbe.port` | Health probe port | `8081` |
 | `controller.featureGates` | Comma-separated `--feature-gates` key=value pairs (e.g. `Foo=true,Bar=false`); empty sets no flag | `""` |
+
+### Sandbox API
+
+| Parameter | Description | Default |
+|-----------|-------------|---------|
+| `sandboxAPI.replicaCount` | API replicas | `2` |
+| `sandboxAPI.image.repository` | API image repository | `openkruise/sandbox-manager` |
+| `sandboxAPI.image.tag` | API image tag | `v0.6.0` |
+| `sandboxAPI.image.pullPolicy` | API image pull policy | `IfNotPresent` |
+| `sandboxAPI.resources` | Per-pod API resource limits and requests | `{cpu: "2", memory: 4Gi}` |
+| `sandboxAPI.service.type` | API Service type | `ClusterIP` |
+| `sandboxAPI.serviceAccount.name` | API ServiceAccount name | `sandbox-api` |
+| `sandboxAPI.serviceAccount.annotations` | API ServiceAccount annotations | `{}` |
+| `sandboxAPI.serviceAccount.automount` | Automount the ServiceAccount token | `true` |
+| `sandboxAPI.hostNetwork` | Run API Pods on the host network | `false` |
+| `sandboxAPI.podSecurityContext`, `sandboxAPI.securityContext` | API Pod and container security settings | See `values.yaml` |
+| `sandboxAPI.extProcMaxConcurrency` | Maximum concurrency for external processors | `10000` |
+| `sandboxAPI.e2b.adminApiKey` | Admin key, required when API authentication is enabled | `""` |
+| `sandboxAPI.e2b.enableAuth` | Enable E2B API authentication | `true` |
+| `sandboxAPI.e2b.maxTimeout` | Maximum sandbox timeout in seconds | `2592000` |
+| `sandboxAPI.e2b.keyStorage.mode` | API key storage, `secret` or `mysql` | `secret` |
+| `sandboxAPI.e2b.keyStorage.mysql.dsn` and `hashPepper` | Required when using MySQL | `""` |
+| `sandboxAPI.quota.enabled` | Enable Redis-backed quota accounting | `false` |
+| `sandboxAPI.quota.redis` | Redis address, database and credentials | See `values.yaml` |
+| `sandboxAPI.enableShortSandboxId` | Generate short sandbox IDs | `true` |
+| `sandboxAPI.shortSandboxIdPrefix` | Optional short ID prefix | `""` |
+| `sandboxAPI.prometheus.enabled` | Create a ServiceMonitor for the API | `false` |
 
 ### Advanced Parameters
 
@@ -82,12 +133,13 @@ All remaining parameters are optional. Sensible defaults apply and most installs
 | `agentRuntime.image.pullPolicy` | Injected agent-runtime sidecar image pull policy | `IfNotPresent` |
 | `commitJob.image.repository` | Image repository of the Commit job pods | `openkruise/commit-job` |
 | `commitJob.image.tag` | Image tag of the Commit job pods | `v0.6.0` |
-| `enableTLS` | Master switch for cert-manager / trust-manager based TLS provisioning; when `false` nothing under `templates/tls/` renders and the controller keeps plaintext runtime behavior | `false` |
+| `enableTLS` | Enable cert-manager and trust-manager TLS resources. Defaults to plaintext runtime traffic | `false` |
 | `tls.createCA` | Create the shared root CA (selfSigned Issuer → CA Certificate → CA Issuer). The controller chart owns the CA; the sandbox-manager chart sets this to `false` and references the Issuer by name | `true` |
 | `tls.selfSignedIssuerName` | Self-signed bootstrap Issuer name | `sandbox-selfsigned-issuer` |
 | `tls.caCertificateName` | CA Certificate resource name | `sandbox-ca` |
 | `tls.caSecretName` | Secret holding the CA key pair (`tls.crt`/`tls.key`); also the trust-manager Bundle source and the CA Issuer's signing material | `sandbox-ca-key-pair` |
 | `tls.signingIssuerName` | CA Issuer name used to sign leaf certificates | `sandbox-signing-issuer` |
+| `tls.signingIssuerKind` | Kind of the signing resource for Sandbox API certificates | `Issuer` |
 | `tls.caCommonName` | CA certificate common name | `sandbox-ca` |
 | `tls.caOrganization` | CA certificate organization | `openkruise` |
 | `tls.caDuration` | CA certificate lifetime | `87600h` (10 years) |
@@ -149,11 +201,12 @@ Upgrade the traffic-proxy configuration together with the Agentio control plane 
 
 ## TLS Provisioning (cert-manager / trust-manager)
 
-All TLS resources live under `templates/tls/` and are gated by `enableTLS` (default `false`), which requires cert-manager and, for the CA Bundle, trust-manager to be installed in the cluster.
+TLS resources are gated by `enableTLS` (default `false`). Install cert-manager and, for the CA Bundle, trust-manager before enabling it.
 
 - **`enableTLS=true`** provisions the shared root CA (`tls.createCA`), the trust-manager Bundle (`tls.bundle.*`) that distributes the CA as a `ca.crt` ConfigMap, and — in the sandbox-manager chart — the ingress certificate. These resources are inert against a plaintext runtime.
-- **The root CA is owned by this chart.** The sandbox-manager chart must be installed in the same namespace (one-Issuer topology) and references the `tls.signingIssuerName` Issuer created here with its own `tls.createCA=false`.
-- **`tls.runtime.enabled=true`** additionally issues the controller's runtime client certificate (`--runtime-client-cert-dir`) and the agent-runtime server certificate, and activates the agent-runtime sidecar TLS environment. Those paths fail against an agent-runtime that does not yet serve TLS, so enable this only once the agent-runtime image supports runtime TLS. Requires `enableTLS`, and must be set together with `tls.runtime.enabled` in the sandbox-manager chart for the full runtime path.
+- The controller chart creates the shared CA and a namespaced signing Issuer by default. For peer TLS with an existing signing resource, set `tls.createCA=false` and use the same `tls.signingIssuerName` and `tls.signingIssuerKind` in both charts. With an externally managed trust bundle, set `tls.bundle.enabled=false`.
+- **`tls.runtime.enabled=true`** issues the controller and Sandbox API runtime client certificates and the agent-runtime server certificate, and enables TLS in the injected runtime. Set `tls.runtime.enabled` in both charts and use a TLS-capable agent-runtime image.
+- **`tls.peer.enabled=true`** issues the shared peer server certificate and the API peer client certificate. Set `tls.peer.enabled` in both charts with the same `tls.peer.serverCertSecretName` and optional `tls.peer.keySecretName`. The Manager chart issues the Gateway peer client certificate.
 
 ## Agent Runtime Injection
 

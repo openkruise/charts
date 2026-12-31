@@ -30,7 +30,7 @@ spec:
         paths:
           - backend:
               service:
-                name: sandbox-manager
+                name: sandbox-api
                 port:
                   number: 8080
             path: /
@@ -51,7 +51,7 @@ spec:
         paths:
           - backend:
               service:
-                name: sandbox-manager
+                name: sandbox-api
                 port:
                   number: 8080
             path: /kruise/api

@@ -1,0 +1,22 @@
+{{- if .Values.sandboxAPI.prometheus.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: sandbox-api
+  namespace: {{ include "sandbox-controller.namespace" . }}
+  labels:
+    {{- include "sandbox-api.selectorLabels" . | nindent 4 }}
+  annotations:
+    arms.prometheus.io/discovery: 'true'
+spec:
+  endpoints:
+    - interval: 30s
+      port: http-api
+      path: /metrics
+  namespaceSelector:
+    matchNames:
+      - {{ include "sandbox-controller.namespace" . }}
+  selector:
+    matchLabels:
+      {{- include "sandbox-api.selectorLabels" . | nindent 6 }}
+{{- end }}

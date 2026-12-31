@@ -1,6 +1,6 @@
 apiVersion: v2
 name: agents-sandbox-controller
-description: The Helm chart for Agents Sandbox Controller
+description: The Helm chart for Agents Sandbox Controller and Sandbox API
 
 type: application
 
@@ -17,6 +17,8 @@ keywords:
   - openkruise
 annotations:
   artifacthub.io/changes: |
+    - "[Added]: deploy the Sandbox API as a separate workload alongside the Sandbox Controller"
+    - "[Changed]: install the TrafficPolicy CRD before the Sandbox API starts"
     - "[Changed]: default the Agentio control plane and traffic-proxy connection to sandbox-system"
     - "[Changed]: sync the Agentio 0.2.0 traffic-proxy runtime with fixed 0.2.0 image tags and chart-wide image.registry overrides"
     - "[Added]: support injecting the agent-runtime native sidecar via the agent-runtime entry of the sandbox-injection-config ConfigMap"

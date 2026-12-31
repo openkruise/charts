@@ -21,3 +21,5 @@
 .idea/
 *.tmproj
 .vscode/
+# TrafficPolicy is installed with the controller chart. Exclude stale sync output.
+files/agentio/crds/trafficpolicies.yaml

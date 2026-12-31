@@ -1,0 +1,19 @@
+{{- $api := .Values.sandboxAPI }}
+{{- $adminKey := $api.e2b.adminApiKey }}
+{{- if $api.e2b.enableAuth }}
+{{- $adminKey = required "sandboxAPI.e2b.adminApiKey is required when Sandbox API authentication is enabled" $adminKey }}
+{{- end }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: sandbox-api-runtime-config
+  namespace: {{ include "sandbox-controller.namespace" . }}
+  labels:
+    {{- include "sandbox-api.selectorLabels" . | nindent 4 }}
+type: Opaque
+stringData:
+  E2B_ADMIN_KEY: {{ $adminKey | quote }}
+  E2B_KEY_STORAGE_DSN: {{ $api.e2b.keyStorage.mysql.dsn | quote }}
+  E2B_KEY_HASH_PEPPER: {{ $api.e2b.keyStorage.mysql.hashPepper | quote }}
+  QUOTA_REDIS_USERNAME: {{ $api.quota.redis.username | quote }}
+  QUOTA_REDIS_PASSWORD: {{ $api.quota.redis.password | quote }}

@@ -51,6 +51,15 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 control-plane: {{ include "sandbox-controller.name" . }}
 {{- end }}
 
+{{- define "sandbox-api.selectorLabels" -}}
+app.kubernetes.io/name: sandbox-api
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end }}
+
+{{- define "sandbox-api.serviceAccountName" -}}
+{{- default "sandbox-api" .Values.sandboxAPI.serviceAccount.name }}
+{{- end }}
+
 {{/*
 Create the name of the service account to use
 */}}

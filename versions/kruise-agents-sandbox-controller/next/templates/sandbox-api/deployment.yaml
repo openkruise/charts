@@ -1,0 +1,147 @@
+{{- $api := .Values.sandboxAPI }}
+{{- $ns := include "sandbox-controller.namespace" . }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sandbox-api
+  namespace: {{ $ns }}
+  labels:
+    {{- include "sandbox-api.selectorLabels" . | nindent 4 }}
+spec:
+  replicas: {{ $api.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "sandbox-api.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      {{- with $api.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      labels:
+        {{- include "sandbox-api.selectorLabels" . | nindent 8 }}
+        agents.kruise.io/sandbox-manager-peer-finder: sandbox-api
+        {{- with $api.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      serviceAccountName: {{ include "sandbox-api.serviceAccountName" . }}
+      {{- with $api.podSecurityContext }}
+      securityContext:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      hostNetwork: {{ $api.hostNetwork }}
+      dnsPolicy: ClusterFirst
+      {{- if gt (int $api.preStopSleepSeconds) 0 }}
+      terminationGracePeriodSeconds: {{ add (int $api.preStopSleepSeconds) 30 }}
+      {{- end }}
+      containers:
+        - name: sandbox-api
+          {{- with $api.securityContext }}
+          securityContext:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          image: {{ include "sandbox-controller.image" (dict "root" $ "repository" $api.image.repository "tag" $api.image.tag) | quote }}
+          imagePullPolicy: {{ $api.image.pullPolicy }}
+          command:
+            - /sandbox-manager
+          args:
+            - -v={{ $api.logLevel }}
+            - --zap-log-level={{ $api.logLevel }}
+            - --system-namespace={{ $ns }}
+            - --peer-selector=agents.kruise.io/sandbox-manager-peer-finder=sandbox-api
+            - --kube-client-qps=10000
+            - --kube-client-burst=30000
+            - --e2b-enable-auth={{ $api.e2b.enableAuth }}
+            - --e2b-max-timeout={{ int $api.e2b.maxTimeout }}
+            - --e2b-key-storage={{ $api.e2b.keyStorage.mode }}
+            - --e2b-key-storage-disable-schema-auto-update
+            - --quota-redis-addr={{ ternary $api.quota.redis.addr "" $api.quota.enabled }}
+            - --quota-redis-db={{ int $api.quota.redis.db }}
+            - --secret-config={{ $ns }}/sandbox-api-runtime-config
+            - --max-claim-workers={{ int $api.maxClaimWorkers }}
+            - --max-create-qps={{ int $api.maxCreateQPS }}
+            - --ext-proc-max-concurrency={{ int $api.extProcMaxConcurrency }}
+            {{- if $api.enableShortSandboxId }}
+            - --enable-short-sandbox-id=true
+            {{- with $api.shortSandboxIdPrefix }}
+            - --short-sandbox-id-prefix={{ . }}
+            {{- end }}
+            {{- end }}
+            {{- if and .Values.enableTLS .Values.tls.runtime.enabled }}
+            - --runtime-client-cert-secret={{ $ns }}/{{ .Values.tls.apiRuntimeClientCertSecretName }}
+            {{- end }}
+            {{- if and .Values.enableTLS .Values.tls.peer.enabled }}
+            - --peer-tls-server-secret={{ $ns }}/{{ .Values.tls.peer.serverCertSecretName }}
+            - --peer-tls-client-secret={{ $ns }}/{{ .Values.tls.peer.apiClientCertSecretName }}
+            {{- with .Values.tls.peer.keySecretName }}
+            - --peer-key-secret={{ $ns }}/{{ . }}
+            {{- end }}
+            {{- with .Values.tls.peer.allowedClientCNs }}
+            - --peer-allowed-client-cns={{ . }}
+            {{- end }}
+            {{- end }}
+          ports:
+            - containerPort: 8080
+              name: http-api
+            - containerPort: 9002
+              name: grpc-ext-proc
+          livenessProbe:
+            tcpSocket:
+              port: http-api
+            initialDelaySeconds: 120
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http-api
+            initialDelaySeconds: 10
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+          startupProbe:
+            tcpSocket:
+              port: 7789
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            failureThreshold: 30
+            timeoutSeconds: 5
+          env:
+            - name: INFRA
+              value: {{ $api.infra | quote }}
+          {{- with $api.resources }}
+          resources:
+            limits:
+              {{- toYaml . | nindent 14 }}
+            requests:
+              {{- toYaml . | nindent 14 }}
+          {{- end }}
+          {{- if gt (int $api.preStopSleepSeconds) 0 }}
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: {{ int $api.preStopSleepSeconds }}
+          {{- end }}
+      {{- with $api.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                labelSelector:
+                  matchLabels:
+                    {{- include "sandbox-api.selectorLabels" . | nindent 20 }}
+                topologyKey: kubernetes.io/hostname
+      {{- with $api.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

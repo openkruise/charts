@@ -51,6 +51,66 @@ controller:
   # (e.g. "Foo=true,Bar=false"). Empty means no --feature-gates flag is set.
   featureGates: ""
 
+# Sandbox API runs alongside the controller.
+sandboxAPI:
+  replicaCount: 2
+  image:
+    repository: openkruise/sandbox-manager
+    tag: v0.6.0
+    pullPolicy: IfNotPresent
+  resources:
+    cpu: "2"
+    memory: 4Gi
+  service:
+    type: ClusterIP
+  serviceAccount:
+    name: ""
+    annotations: {}
+    automount: true
+  logLevel: 5
+  infra: sandbox-cr
+  hostNetwork: false
+  maxClaimWorkers: 100
+  maxCreateQPS: 200
+  extProcMaxConcurrency: 10000
+  enableShortSandboxId: true
+  shortSandboxIdPrefix: ""
+  podAnnotations: {}
+  podLabels: {}
+  podSecurityContext:
+    fsGroup: 2000
+    seccompProfile:
+      type: RuntimeDefault
+  securityContext:
+    capabilities:
+      drop: [ALL]
+      add: [NET_BIND_SERVICE]
+    readOnlyRootFilesystem: true
+    allowPrivilegeEscalation: false
+    runAsNonRoot: true
+    runAsUser: 65532
+  nodeSelector: {}
+  tolerations: []
+  preStopSleepSeconds: 0
+  prometheus:
+    enabled: false
+  e2b:
+    enableAuth: true
+    adminApiKey: ""
+    maxTimeout: 2592000
+    keyStorage:
+      mode: secret
+      mysql:
+        dsn: ""
+        hashPepper: ""
+  quota:
+    enabled: false
+    redis:
+      addr: ""
+      db: 0
+      username: ""
+      password: ""
+
 resources:
   limits:
     cpu: "2"
@@ -134,6 +194,8 @@ tls:
   # Bundle source and the CA Issuer's signing material.
   caSecretName: sandbox-ca-key-pair
   signingIssuerName: sandbox-signing-issuer
+  # -- Signing resource kind for Sandbox API certificates.
+  signingIssuerKind: Issuer
   caCommonName: sandbox-ca
   caOrganization: openkruise
   caDuration: 87600h # 10 years
@@ -146,9 +208,9 @@ tls:
   # trust-manager Bundle and (in the manager chart) the ingress certificate, all
   # of which are inert against a plaintext runtime. Turning this on additionally
   # issues the runtime client/server certificates AND activates the client-side
-  # TLS paths (--runtime-client-cert-dir here, the agent-runtime sidecar TLS env,
-  # and in the manager chart --runtime-client-cert-secret plus the gateway
-  # enable-runtime-mtls/transport_socket). Those paths fail against an
+  # TLS paths for the controller, sandbox API and agent-runtime sidecar.
+  # Enable tls.runtime.enabled in the manager chart for the gateway as well.
+  # These paths fail against an
   # agent-runtime that does not yet serve TLS, so enable this only once the
   # agent-runtime image supports runtime TLS. Requires enableTLS.
   runtime:
@@ -161,12 +223,28 @@ tls:
   # -- Mount point for --runtime-client-cert-dir; the volume remaps the
   # cert-manager tls.crt/tls.key/ca.crt keys to client.crt/client.key/ca.crt.
   runtimeClientCertDir: /etc/agent-runtime-client/certs
+  # -- Sandbox API -> agent-runtime client certificate.
+  apiRuntimeClientCertName: sandbox-api-runtime-client
+  apiRuntimeClientCertSecretName: sandbox-api-runtime-client-cert
+  apiRuntimeClientCommonName: system:sandbox-manager
 
   # -- agent-runtime server certificate injected into sandboxes.
   agentRuntimeServerCertName: sandbox-agent-runtime-server
   agentRuntimeServerCertSecretName: sandbox-agent-runtime-server-certs
-  # -- SAN the gateway/controller/manager use to reach the runtime.
+  # -- SAN the gateway, controller and sandbox API use to reach the runtime.
   agentRuntimeServerSAN: agentruntime.sandbox.agents.kruise.io
+
+  # -- Peer TLS for API/Gateway route sync. Enable tls.peer.enabled in both
+  # charts, using the same serverCertSecretName and optional keySecretName.
+  peer:
+    enabled: false
+    serverCertName: sandbox-peer-server
+    serverCertSecretName: sandbox-peer-server-cert
+    apiClientCertName: sandbox-api-peer-client
+    apiClientCertSecretName: sandbox-api-peer-client-cert
+    apiClientCommonName: system:sandbox-manager
+    keySecretName: ""
+    allowedClientCNs: ""
 
   # -- trust-manager Bundle that distributes the CA as a ca.crt ConfigMap.
   bundle:

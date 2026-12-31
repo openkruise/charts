@@ -1,6 +1,6 @@
 apiVersion: v2
 name: agents-sandbox-manager
-description: The Helm chart for Agent Sandbox Manager
+description: The Helm chart for Sandbox Gateway, Ingress and Agentio
 
 # A chart can be either an 'application' or a 'library' chart.
 #
@@ -33,13 +33,12 @@ keywords:
   - console-visibility:false
 annotations:
   artifacthub.io/changes: |
+    - "[Changed]: send control-plane traffic to the Sandbox API in the controller chart"
     - "[Changed]: enable the Agentio egress gateway and EPE by default with a catch-all gateway route"
     - "[Changed]: default the Agentio control plane and traffic-proxy connection to sandbox-system"
     - "[Changed]: embed Agentio 0.2.0 with fixed 0.2.0 image tags while preserving chart-wide image.registry overrides"
     - "[Added]: resolve every image in the chart from the chart-wide image.registry plus each image's repository and tag"
     - "[Removed]: drop the envoy-proxy sidecar container and its envoy-config ConfigMap from the sandbox-manager deployment; the data plane is now served by sandbox-gateway"
-    - "[Added]: support short sandbox IDs via controller.enableShortSandboxId and controller.shortSandboxIdPrefix"
-    - "[Changed]: pin the sandbox-manager control-plane Service name to sandbox-manager and expose only the manager HTTP port (8080)"
     - "[Changed]: extract the sandbox-gateway envoy config into a checksummed named template so config changes restart the gateway"
     - "[Added]: make the sandbox-gateway envoy streamIdleTimeout and wakeTimeoutSeconds configurable"
     - "[Changed]: https://github.com/openkruise/agents/blob/master/CHANGELOG.md"

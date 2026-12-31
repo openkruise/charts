@@ -1,23 +1,6 @@
 apiVersion: v1
 kind: Service
 metadata:
-  name: sandbox-manager
-  namespace: {{ .Release.Namespace }}
-  labels:
-    {{- include "sandbox-manager.labels" . | nindent 4 }}
-spec:
-  type: {{ .Values.service.type }}
-  ports:
-    - name: manager
-      port: 8080
-      protocol: TCP
-      targetPort: 8080
-  selector:
-    {{- include "sandbox-manager.selectorLabels" . | nindent 4 }}
----
-apiVersion: v1
-kind: Service
-metadata:
   name: sandbox-gateway
   namespace: {{ .Release.Namespace }}
   labels:
