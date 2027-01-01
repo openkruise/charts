@@ -144,7 +144,7 @@ spec:
       topologySpreadConstraints:
         - labelSelector:
             matchLabels:
-              control-plane: {{ include "sandbox-manager.name" . }}
+              {{- include "sandbox-manager.selectorLabels" . | nindent 14 }}
 {{- if and ( eq (int .Capabilities.KubeVersion.Major) 1) ( gt (int .Capabilities.KubeVersion.Minor) 26 ) }}
           matchLabelKeys:
             - pod-template-hash
